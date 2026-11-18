@@ -28,7 +28,7 @@ Both machines run **ROS 2 Jazzy**, so packages and messages match everywhere.
 | Jetson AGX (robot) | JetPack 7.2 (Ubuntu 24.04) | Jazzy | Native apt packages |
 | Workstation (RTX 5090) | Ubuntu 26.04 | Jazzy | Docker dev container (`docker/`) |
 
-Jazzy is the version with ready-built packages for this project's stack (Nav2, slam_toolbox, robot_localization, ros2_control, foxglove_bridge, the ZED ROS 2 wrapper) on the Jetson's Ubuntu 24.04. Training GR00T runs natively on the workstation and does not depend on ROS.
+Jazzy is the version with ready-built packages for this project's stack (Nav2, slam_toolbox, robot_localization, ros2_control, foxglove_bridge) on the Jetson's Ubuntu 24.04. Training GR00T runs natively on the workstation and does not depend on ROS.
 
 ## Build
 
@@ -53,7 +53,7 @@ colcon build --symlink-install                        # inside container
 ## Hardware
 
 - XLeRobot with 2-wheel differential-drive base and two SO-101 follower arms
-- Cameras: overhead RGB head camera, two RGB wrist cameras, and two ZED stereo cameras
+- Cameras: RGB head camera and two RGB wrist cameras
 - Compute: Jetson AGX on the robot; RTX 5090 workstation for training
 
 Hardware notes: [`docs/hardware.md`](docs/hardware.md).

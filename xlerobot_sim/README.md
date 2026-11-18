@@ -68,4 +68,3 @@ MUJOCO_GL=egl python -m pytest -q test/
 
 - Drive the twin from the leader arms (LeRobot degrees → twin radians, with offsets measured on hardware)
 - `mujoco_ros2_control`, so the ROS 2 stack runs unchanged against the twin
-- Lidar and IMU once they're in the URDF
