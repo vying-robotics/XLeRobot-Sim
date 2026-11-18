@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>xlerobot_sim</name>
+  <version>0.0.0</version>
+  <description>MuJoCo twin of the 2-wheel XLeRobot, generated from xlerobot_description's URDF, with a table scene</description>
+  <maintainer email="vincent@vincenty.ing">Vincent Ying</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- Meshes are loaded from xlerobot_description. The scripts need mujoco (and xacro) from pip. -->
+  <exec_depend>xlerobot_description</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

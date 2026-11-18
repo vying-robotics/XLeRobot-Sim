@@ -1,0 +1,55 @@
+<!-- XLeRobot docked at a work table, with a box to hold and place with both hands.
+     Angles are in radians: the included xlerobot.xml (from the URDF) sets compiler angle="radian".
+     Run: python -m mujoco.viewer --mjcf=scene.xml   (Control panel: a slider per actuator; Simulation > Key: ready) -->
+<mujoco model="xlerobot_scene">
+  <include file="xlerobot.xml"/>
+
+  <!-- Elliptic friction cones with a high impratio: MuJoCo's recommended setting for grasping. Without it, a held
+       object creeps down between the fingers (soft friction). -->
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="10"/>
+  <statistic center="0.35 0 0.6" extent="1.2"/>
+
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <rgba haze="0.15 0.25 0.35 1"/>
+    <global azimuth="210" elevation="-25" offwidth="1280" offheight="960"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
+    <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3"
+             markrgb="0.8 0.8 0.8" width="300" height="300"/>
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
+    <material name="wood" rgba="0.80 0.66 0.48 1"/>
+    <material name="leg" rgba="0.75 0.62 0.45 1"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true"/>
+    <geom name="floor" type="plane" size="0 0 0.05" material="groundplane"/>
+
+    <!-- Work table: 1.400 x 0.600 x 0.032 m top on 0.70 m legs, surface at 0.7317 m. Long side facing the robot's front,
+         near edge at x = 0.03 m: docked against the cart's top-tray front (x = 0.027 m). -->
+    <body name="table" pos="0.3300 0 0">
+      <geom name="table_top" type="box" size="0.3000 0.7001 0.0159" pos="0 0 0.7159" material="wood"/>
+      <geom type="cylinder" size="0.02 0.350" pos="+0.2400 +0.6401 0.350" material="leg"/>
+      <geom type="cylinder" size="0.02 0.350" pos="+0.2400 -0.6401 0.350" material="leg"/>
+      <geom type="cylinder" size="0.02 0.350" pos="-0.2400 +0.6401 0.350" material="leg"/>
+      <geom type="cylinder" size="0.02 0.350" pos="-0.2400 -0.6401 0.350" material="leg"/>
+    </body>
+
+    <!-- Hold-and-place object: 24 x 4 x 6 cm, 0.2 kg; each gripper clamps the front and back faces near one end. -->
+    <body name="box" pos="0.19 0 0.7617">
+      <freejoint name="box"/>
+      <geom name="box" type="box" size="0.02 0.12 0.03" mass="0.2" rgba="0.85 0.45 0.15 1"/>
+    </body>
+  </worldbody>
+
+  <!-- ready: jaws open, fixed fingertips 1.2 cm in front of the box's near face and 8 cm above the grasp height.
+       Written by `scripts/scripted_lift.py --write-ready` (by joint name; rerun after model or scene changes). -->
+  <keyframe>
+    <key name="ready"
+         qpos="0 0 0 1 0 0 0 0 0 0 0 0.157 1.32 1.313 1.578 -0.157 0.9 -0.157 1.32 1.313 1.578 0.157 0.9 0.19 0 0.7617 1 0 0 0"
+         ctrl="0.157 1.32 1.313 1.578 -0.157 0.9 -0.157 1.32 1.313 1.578 0.157 0.9 0 0 0 0"/>
+  </keyframe>
+</mujoco>
