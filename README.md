@@ -9,9 +9,10 @@ This repository is also the colcon workspace. Packages live in `src/`.
 | Path | Contents |
 | --- | --- |
 | `src/xlerobot_description` | URDF/xacro with cameras; ros2_control |
-| `src/xlerobot_bringup` | Launch files and controller configs for the base and arms |
+| `src/xlerobot_bringup` | Launch files and configs: `leader_follower.launch.py`, `joy_teleop.launch.py` (driver + teleop) |
+| `src/xlerobot_driver` | ROS 2 driver owning both servo boards through LeRobot: `joint_states`, `joint_commands`, `joint_trajectory`, `cmd_vel` (adapted from [XLeRobot-ROS2](https://github.com/Raibek885/XLeRobot-ROS2), Apache-2.0; see its `NOTICE`) |
 | `src/xlerobot_navigation` | Odometry, mapping, Nav2 configuration |
-| `src/xlerobot_teleop` | Leader-arm teleoperation node |
+| `src/xlerobot_teleop` | `leader_arms_publisher` (SO-101 leaders → `leader/joint_states`), `leader_follower` relay, `joy_teleop` gamepad control, `trajectory_macro` |
 | `src/xlerobot_policy` | Policy node: runs trained models, sends joint commands |
 | `src/xlerobot_tasks` | Task sequencer: navigate, dock, hold and place |
 | `training/` | LeRobot / GR00T training configs and scripts (not a ROS package) |
