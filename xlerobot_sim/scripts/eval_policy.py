@@ -11,6 +11,7 @@ The policy runs as LeRobot runs it on a real robot:
     python scripts/eval_policy.py --policy <run>/checkpoints/last/pretrained_model --episodes 20
     python scripts/eval_policy.py --policy <...> --episodes 3 --view
     python scripts/eval_policy.py --policy <...> --episodes 5 --video <folder>   # MP4 per episode
+    python scripts/eval_policy.py --policy <...> --temporal-ensemble 0.01        # ACT: blend overlapping chunks
 """
 
 import argparse
@@ -30,12 +31,17 @@ from hold_place_env import FPS, TASK, HoldPlaceEnv
 from record_scripted import ScriptedHoldPlace
 
 
-def load_policy(path: str, device: str):
+def load_policy(path: str, device: str, temporal_ensemble: float | None = None):
     from lerobot.configs.policies import PreTrainedConfig
     from lerobot.policies.factory import get_policy_class, make_pre_post_processors
 
     config = PreTrainedConfig.from_pretrained(path)
-    policy = get_policy_class(config.type).from_pretrained(path)
+    if temporal_ensemble is not None:
+        # ACT: predict a chunk every frame and blend the overlapping predictions (weights exp(-coeff * i))
+        if not hasattr(config, "temporal_ensemble_coeff"):
+            raise ValueError(f"{config.type} policies have no temporal ensembling")
+        config.temporal_ensemble_coeff, config.n_action_steps = temporal_ensemble, 1
+    policy = get_policy_class(config.type).from_pretrained(path, config=config)
     policy.to(device).eval()
     pre, post = make_pre_post_processors(policy.config, pretrained_path=path,
                                          preprocessor_overrides={"device_processor": {"device": device}})
@@ -75,13 +81,15 @@ def main() -> None:
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--view", action="store_true", help="watch in the MuJoCo viewer")
     parser.add_argument("--video", type=Path, default=None, help="folder for an MP4 per episode")
+    parser.add_argument("--temporal-ensemble", type=float, default=None, metavar="COEFF",
+                        help="ACT temporal ensembling coefficient (the ACT paper uses 0.01)")
     args = parser.parse_args()
     if args.video:
         args.video.mkdir(parents=True, exist_ok=True)
 
     from lerobot.policies.utils import build_inference_frame, make_robot_action
 
-    policy, pre, post = load_policy(args.policy, args.device)
+    policy, pre, post = load_policy(args.policy, args.device, args.temporal_ensemble)
     features = env_mod.dataset_features()
     keys = env_mod.ARM_KEYS + env_mod.BASE_KEYS
     env = HoldPlaceEnv(render=True)
