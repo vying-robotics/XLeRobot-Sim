@@ -79,10 +79,15 @@ Scripted demos → LeRobot dataset → policy training → evaluation in the twi
 cd src/xlerobot_sim
 python scripts/record_scripted.py --episodes 50 --repo-id local/xlerobot_sim_hold_place # --view to watch instead
 lerobot-train --dataset.repo_id=local/xlerobot_sim_hold_place --policy.type=act ...     # flags: training/README.md
-python scripts/eval_policy.py --policy <run>/checkpoints/last/pretrained_model --episodes 20 [--video <folder>] [--view] [--temporal-ensemble 0.01]
+python scripts/eval_policy.py --policy <run>/checkpoints/last/pretrained_model --episodes 20 [--video <folder>] [--view] [--temporal-ensemble 0.01] [--n-action-steps N]
 ```
 
-The dataset has real robot's LeRobot features (`xlerobot_2wheels`, degrees, no head): `observation.state` / `action` with 12 arm joints plus `x.vel` / `theta.vel`, and `head`, `left_wrist`, `right_wrist` images at 640 × 480, 30 fps. So sim and real recordings train together. Twin angles map to LeRobot units through `config/twin_bridge.yaml`, the same mapping as `twin_bridge`. Only episodes where script succeeds are saved; evaluation uses a different seed range than recording, and only layouts the script can reach. `--video` saves an MP4 per episode (head camera, with both wrist cameras on the right), named by result. `--temporal-ensemble 0.01` runs ACT with temporal ensembling: a new chunk every frame, blended with earlier overlapping predictions.
+The dataset has real robot's LeRobot features (`xlerobot_2wheels`, degrees, no head): `observation.state` / `action` with 12 arm joints plus `x.vel` / `theta.vel`, and `head`, `left_wrist`, `right_wrist` images at 640 × 480, 30 fps. So sim and real recordings train together. Twin angles map to LeRobot units through `config/twin_bridge.yaml`, the same mapping as `twin_bridge`. Only episodes where script succeeds are saved; evaluation uses a different seed range than recording, and only layouts the script can reach. 
+
+Arguments:
+- `--video` saves an MP4 per episode (head camera, with both wrist cameras on the right), named by result
+- `--temporal-ensemble 0.01` runs ACT with temporal ensembling: a new chunk every frame, blended with earlier overlapping predictions
+- `--n-action-steps N` runs N actions of each chunk before predicting again (default: the checkpoint's, the whole chunk)
 
 ## Files
 

@@ -12,6 +12,7 @@ The policy runs as LeRobot runs it on a real robot:
     python scripts/eval_policy.py --policy <...> --episodes 3 --view
     python scripts/eval_policy.py --policy <...> --episodes 5 --video <folder>   # MP4 per episode
     python scripts/eval_policy.py --policy <...> --temporal-ensemble 0.01        # ACT: blend overlapping chunks
+    python scripts/eval_policy.py --policy <...> --n-action-steps 10             # re-predict every 10 frames
 """
 
 import argparse
@@ -31,7 +32,7 @@ from hold_place_env import FPS, TASK, HoldPlaceEnv
 from record_scripted import ScriptedHoldPlace
 
 
-def load_policy(path: str, device: str, temporal_ensemble: float | None = None):
+def load_policy(path: str, device: str, temporal_ensemble: float | None = None, n_action_steps: int | None = None):
     from lerobot.configs.policies import PreTrainedConfig
     from lerobot.policies.factory import get_policy_class, make_pre_post_processors
 
@@ -41,6 +42,16 @@ def load_policy(path: str, device: str, temporal_ensemble: float | None = None):
         if not hasattr(config, "temporal_ensemble_coeff"):
             raise ValueError(f"{config.type} policies have no temporal ensembling")
         config.temporal_ensemble_coeff, config.n_action_steps = temporal_ensemble, 1
+    if n_action_steps is not None:
+        # Actions run from each predicted chunk before predicting again (checkpoint default: the whole chunk)
+        if not hasattr(config, "n_action_steps"):
+            raise ValueError(f"{config.type} policies have no n_action_steps")
+        if temporal_ensemble is not None and n_action_steps != 1:
+            raise ValueError("temporal ensembling needs n_action_steps 1")
+        chunk = getattr(config, "chunk_size", n_action_steps)
+        if not 1 <= n_action_steps <= chunk:
+            raise ValueError(f"n_action_steps must be between 1 and the chunk size ({chunk})")
+        config.n_action_steps = n_action_steps
     policy = get_policy_class(config.type).from_pretrained(path, config=config)
     policy.to(device).eval()
     pre, post = make_pre_post_processors(policy.config, pretrained_path=path,
@@ -83,13 +94,15 @@ def main() -> None:
     parser.add_argument("--video", type=Path, default=None, help="folder for an MP4 per episode")
     parser.add_argument("--temporal-ensemble", type=float, default=None, metavar="COEFF",
                         help="ACT temporal ensembling coefficient (the ACT paper uses 0.01)")
+    parser.add_argument("--n-action-steps", type=int, default=None, metavar="N",
+                        help="actions to run from each predicted chunk before predicting again (default: checkpoint's)")
     args = parser.parse_args()
     if args.video:
         args.video.mkdir(parents=True, exist_ok=True)
 
     from lerobot.policies.utils import build_inference_frame, make_robot_action
 
-    policy, pre, post = load_policy(args.policy, args.device, args.temporal_ensemble)
+    policy, pre, post = load_policy(args.policy, args.device, args.temporal_ensemble, args.n_action_steps)
     features = env_mod.dataset_features()
     keys = env_mod.ARM_KEYS + env_mod.BASE_KEYS
     env = HoldPlaceEnv(render=True)
