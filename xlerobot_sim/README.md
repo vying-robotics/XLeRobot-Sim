@@ -1,6 +1,6 @@
 # xlerobot_sim
 
-MuJoCo twin of the 2-wheel XLeRobot, generated from `xlerobot_description`'s URDF. The front is the wheel side, with the arms facing out over the wheels. The scene docks the robot at a work table with a box for the two-handed hold-and-place task.
+MuJoCo twin of the 2-wheel XLeRobot, generated from `xlerobot_description`'s URDF. The front is the wheel side, with the arms facing out over the wheels. The scene docks the robot at a work table with a box for the two-handed hold-and-place task. It runs standalone in Python, or under ROS 2 through `ros2_control` (`mujoco_ros2_control`)
 
 ## Run
 
@@ -18,6 +18,44 @@ In the viewer:
 - **Drive and move:** right panel, **Control**, one slider per actuator
 - **Collision shapes:** key `3` toggles them
 
+## Run with ROS 2 (ros2_control)
+
+Runs in the Jazzy dev container (`docker/`). From the repo root:
+
+```bash
+xhost +local:docker                                   # once per login, for the MuJoCo window and RViz
+docker compose -f docker/compose.yaml run --rm dev    # shell in the container, at /ws (this repo)
+
+# In the container
+colcon build --symlink-install
+source install/setup.bash
+ros2 launch xlerobot_sim sim.launch.py                # MuJoCo window
+ros2 launch xlerobot_sim sim.launch.py headless:=true rviz:=true
+```
+
+The launch file starts `robot_state_publisher`, MuJoCo with the `MujocoSystemInterface` hardware plugin (starting from the `ready` keyframe, on simulated `/clock`), and three controllers:
+
+| Controller | Interface |
+| --- | --- |
+| `joint_state_broadcaster` | `/joint_states` (arms, wheels) |
+| `arms_controller` | Position targets for the 12 arm joints on `/arms_controller/commands` (`std_msgs/Float64MultiArray`, in the order of `config/controllers.yaml`) |
+| `diff_drive_controller` | `/diff_drive_controller/cmd_vel` (`geometry_msgs/TwistStamped`), odometry on `/diff_drive_controller/odom` and the `odom` → `base_footprint` transform. Measured wheel radius and separation |
+
+The head isn't under ros2_control: its servos are disconnected on the robot, and the sim holds it at 0.
+
+```bash
+# Second shell in the same container (from the host)
+docker exec -it $(docker ps -q --filter name=dev-run | head -1) bash   # newest dev container; docker ps lists them all
+source install/setup.bash
+
+# Drive with the keyboard
+ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true -r cmd_vel:=/diff_drive_controller/cmd_vel
+# Arms: both at a pose (Rotation, Pitch, Elbow, Wrist_Pitch, Wrist_Roll, Jaw; left then right)
+ros2 topic pub --once /arms_controller/commands std_msgs/msg/Float64MultiArray "{data: [0, 1, 1, 1.2, 0, 0.3, 0, 1, 1, 1.2, 0, 0.3]}"
+```
+
+`urdf/xlerobot_mujoco.urdf.xacro` is the description plus the `<ros2_control>` block; the plugin drives each listed joint through the MJCF actuator with the same name. The plugin bundles MuJoCo 3.12, so the generator writes actuators that MuJoCo 3 can read.
+
 ## Files
 
 | File | Contents |
@@ -27,26 +65,30 @@ In the viewer:
 | `scripts/build_mjcf.py` | URDF (xacro) → `mjcf/xlerobot.xml`. Rerun after any URDF change; `--check` reports whether the file is out of date |
 | `scripts/scripted_lift.py` | Scripted two-handed grasp, lift, hold and set-down (IK on the fixed fingertips). `--write-ready` re-solves the scene's `ready` keyframe, by joint name, after model or scene changes |
 | `test/test_sim.py` | Model checks: up to date with the URDF, at rest, driving, cameras, lift |
+| `urdf/xlerobot_mujoco.urdf.xacro` | Description + `<ros2_control>` block for `mujoco_ros2_control` |
+| `config/controllers.yaml` | Controller manager and controllers |
+| `launch/sim.launch.py` | The twin under ros2_control |
+| `meshes` | Link to `xlerobot_description`'s meshes (the MJCF's mesh folder) |
 
 ## What the generator adds to the URDF import
 
 | | |
 | --- | --- |
 | Base | Free joint (the URDF import bolts the robot to the world) |
-| Drive | `base_forward` (m/s, ±0.30) and `base_turn` (rad/s, ±1.57): velocity servos on two wheel tendons, so commands are in `cmd_vel` units. Limits match `xlerobot_driver`. LeRobot's `theta.vel` is in deg/s |
+| Drive | A velocity servo per wheel, named after its joint (`left_wheel_joint`, `right_wheel_joint`; rad/s, ±4.84 = 0.30 m/s, the `xlerobot_driver` limit; gain 3 N·m per rad/s, torque capped at 3.35 N·m), as `diff_drive_controller` expects. Positive speed drives forward on both sides |
 | Arm and head servos | Position control: stiffness 50, critically damped, torque capped at the URDF's 3.35 N·m. Joint friction 0.1 and armature 0.1 come from MuJoCo Menagerie's SO-ARM100 model, via XLeRobot |
 | Casters | Made frictionless: a swivel caster rolls freely in any direction |
+| Wheel contact | A sphere of the wheel radius instead of the 4 cm cylinder: one contact point, like a tire. The cylinder's two edge contacts scrub when turning (5–15% slower turns) |
 | Chassis inertia | The URDF's 0.001 kg·m² for 10 kg is replaced by a 0.40 × 0.46 × 0.70 m box |
 | Collisions | Robot geoms collide with the world (floor, table, objects) but not with each other: the URDF's collision shapes overlap at the arm mounts. They're in group 3 (hidden by default) |
 | Sites | `gripper_L` / `gripper_R` between the fingertips |
-| Cameras | See below |
 
 | Camera | Where | Vertical FOV |
 | --- | --- | --- |
 | `head` | RGB head camera in the URDF's `head_camera_link` (3 cm forward, at the lens), fixed 55° down | 70° (placeholder) |
 | `left_wrist`, `right_wrist` | RGB wrist cameras in the URDF's `Left_Arm_Camera` (`_L` arm) / `Right_Arm_Camera` (`_R` arm) frames, looking along the fingers | 70° (placeholder) |
 
-The names match LeRobot's camera keys, so sim and real images line up. The field of view is a placeholder: set `RGB_FOVY` in `build_mjcf.py` once it's measured (`docs/hardware.md`).
+The names match LeRobot's camera keys, so sim and real images line up. The field of view is a placeholder: set `RGB_FOVY` in `build_mjcf.py` once it's measured (`docs/hardware.md`)
 
 ## Joints and units
 
@@ -62,9 +104,4 @@ MUJOCO_GL=egl python -m pytest -q test/
 
 ## Installed copy
 
-`colcon build` installs `mjcf/` to `share/xlerobot_sim`. Its mesh path (`../../xlerobot_description/meshes`) resolves only with `--merge-install`; otherwise load the model from the source tree.
-
-## Next
-
-- Drive the twin from the leader arms (LeRobot degrees → twin radians, with offsets measured on hardware)
-- `mujoco_ros2_control`, so the ROS 2 stack runs unchanged against the twin
+`colcon build` installs `mjcf/`, `urdf/`, `config/` and `launch/` to `share/xlerobot_sim`, and links `share/xlerobot_sim/meshes` to the installed `xlerobot_description` meshes, so the installed model loads with or without `--merge-install`

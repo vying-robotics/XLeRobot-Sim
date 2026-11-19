@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<!-- XLeRobot description plus a ros2_control block that runs the robot in MuJoCo (mujoco_ros2_control).
+     The plugin drives each joint below through the MJCF actuator of the same name (mjcf/xlerobot.xml). -->
+<robot name="xlerobot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="headless" default="false"/>
+
+  <xacro:include filename="$(find xlerobot_description)/urdf/xlerobot.urdf.xacro"/>
+
+  <xacro:macro name="position_joint" params="name">
+    <joint name="${name}">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="velocity_joint" params="name">
+    <joint name="${name}">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </xacro:macro>
+
+  <ros2_control name="MujocoSystem" type="system">
+    <hardware>
+      <plugin>mujoco_ros2_control/MujocoSystemInterface</plugin>
+      <param name="mujoco_model">$(find xlerobot_sim)/mjcf/scene.xml</param>
+      <param name="initial_keyframe">ready</param>
+      <param name="headless">$(arg headless)</param>
+      <param name="sim_speed_factor">1.0</param>
+    </hardware>
+    <!-- Arms, grippers included. The head is left out: its servos are disconnected on the robot (the sim holds it at 0) -->
+    <xacro:position_joint name="Rotation_L"/>
+    <xacro:position_joint name="Pitch_L"/>
+    <xacro:position_joint name="Elbow_L"/>
+    <xacro:position_joint name="Wrist_Pitch_L"/>
+    <xacro:position_joint name="Wrist_Roll_L"/>
+    <xacro:position_joint name="Jaw_L"/>
+    <xacro:position_joint name="Rotation_R"/>
+    <xacro:position_joint name="Pitch_R"/>
+    <xacro:position_joint name="Elbow_R"/>
+    <xacro:position_joint name="Wrist_Pitch_R"/>
+    <xacro:position_joint name="Wrist_Roll_R"/>
+    <xacro:position_joint name="Jaw_R"/>
+    <!-- Base -->
+    <xacro:velocity_joint name="left_wheel_joint"/>
+    <xacro:velocity_joint name="right_wheel_joint"/>
+  </ros2_control>
+</robot>

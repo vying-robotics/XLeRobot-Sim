@@ -45,7 +45,7 @@ def test_model_structure():
     m = mujoco.MjModel.from_xml_path(str(MJCF / "scene.xml"))
     actuators = {m.actuator(i).name for i in range(m.nu)}
     assert set(ARM_JOINTS) <= actuators
-    assert {"base_forward", "base_turn", "head_pan_joint", "head_tilt_joint"} <= actuators
+    assert {"left_wheel_joint", "right_wheel_joint", "head_pan_joint", "head_tilt_joint"} <= actuators
     assert {m.camera(i).name for i in range(m.ncam)} == {"head", "left_wrist", "right_wrist"}
     assert m.joint("base").type == mujoco.mjtJoint.mjJNT_FREE
     assert 12.0 < m.body_subtreemass[m.body("base_footprint").id] < 16.0
@@ -70,14 +70,16 @@ def test_ready_pose_is_at_rest():
 def test_base_follows_velocity_commands(forward, turn):
     m = floor_model()
     d = mujoco.MjData(m)
-    d.ctrl[m.actuator("base_forward").id] = forward
-    d.ctrl[m.actuator("base_turn").id] = turn
+    # Wheel speeds the way diff_drive_controller mixes them (measured radius and separation)
+    radius, separation = 0.062, 0.505
+    d.ctrl[m.actuator("left_wheel_joint").id] = (forward - turn * separation / 2) / radius
+    d.ctrl[m.actuator("right_wheel_joint").id] = (forward + turn * separation / 2) / radius
     for _ in range(1500):  # 3 s
         mujoco.mj_step(m, d)
     rot = d.xmat[m.body("base_footprint").id].reshape(3, 3)
     v_body = rot.T @ d.qvel[:3]
     assert v_body[0] == pytest.approx(forward, abs=0.02)
-    assert d.qvel[5] == pytest.approx(turn, abs=0.1)
+    assert d.qvel[5] == pytest.approx(turn, abs=0.05)
     assert rot[2, 2] > 0.999, "base tipped"
 
 

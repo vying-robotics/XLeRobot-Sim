@@ -25,8 +25,9 @@ import xacro
 PKG = Path(__file__).resolve().parents[1]
 XACRO_FILE = PKG.parent / "xlerobot_description" / "urdf" / "xlerobot.urdf.xacro"
 OUT_FILE = PKG / "mjcf" / "xlerobot.xml"
-# Relative to mjcf/, valid both in the source tree (src/) and the install space (share/)
-MESHDIR = "../../xlerobot_description/meshes"
+# Relative to mjcf/: the package's meshes link points to xlerobot_description's meshes, in the source tree and
+# when installed
+MESHDIR = "../meshes"
 
 ARM_JOINTS = [f"{j}_{side}" for side in ("L", "R")
               for j in ("Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll", "Jaw")]
@@ -42,7 +43,8 @@ SERVO_ARMATURE = 0.1
 
 # Base speed limits match xlerobot_driver (max_linear_speed, max_angular_speed)
 MAX_LINEAR = 0.30   # m/s
-MAX_ANGULAR = 1.57  # rad/s
+# Wheel speed servo gain, N*m per rad/s. Stiff: the STS3215 closes its own speed loop in wheel mode
+WHEEL_KV = 3.0
 
 # Cameras, named by role to match LeRobot's camera keys (head, left_wrist, right_wrist). RGB_FOVY is a placeholder
 # until the cameras' field of view is measured. The head camera is fixed (head servos disconnected) at HEAD_TILT
@@ -74,6 +76,28 @@ def forward_camera_quat(tilt_deg: float) -> list[float]:
     quat = np.zeros(4)
     mujoco.mju_mat2Quat(quat, rot.flatten())
     return quat.tolist()
+
+
+def portable_actuators(xml: str, model: mujoco.MjModel) -> str:
+    """Rewrite the actuators as <position> / <velocity> with explicit gains.
+
+    MuJoCo 4 writes them as <general input=...>, which MuJoCo 3 (bundled with mujoco_ros2_control) rejects.
+    """
+    lines = []
+    for i in range(model.nu):
+        joint = model.joint(model.actuator_trnid[i, 0]).name
+        (lo, hi), (flo, fhi) = model.actuator_ctrlrange[i], model.actuator_forcerange[i]
+        common = (f'name="{model.actuator(i).name}" joint="{joint}" ctrlrange="{lo:.6g} {hi:.6g}" '
+                  f'forcerange="{flo:.6g} {fhi:.6g}"')
+        gain, bias = model.actuator_gainprm[i, 0], model.actuator_biasprm[i]
+        if bias[1] != 0:  # position servo: force = kp * (ctrl - q) - kv * qdot
+            lines.append(f'    <position {common} kp="{gain:.6g}" kv="{-bias[2]:.6g}"/>')
+        else:             # velocity servo: force = kv * (ctrl - qdot)
+            lines.append(f'    <velocity {common} kv="{gain:.6g}"/>')
+    block = "  <actuator>\n" + "\n".join(lines) + "\n  </actuator>"
+    xml, n = re.subn(r"  <actuator>.*?</actuator>", lambda _: block, xml, count=1, flags=re.S)
+    assert n == 1, "actuator block not found"
+    return xml
 
 
 def body_and_world(spec):
@@ -121,6 +145,12 @@ def _build() -> tuple[str, str]:
             geom.condim = 1
             geom.priority = 1  # otherwise the floor's condim 3 (with friction) wins the contact
             geom.name = "caster_left" if data.geom_xpos[g][1] > 0 else "caster_right"
+        if model.body(model.geom_bodyid[g]).name in ("left_wheel", "right_wheel") and \
+                geom.type == mujoco.mjtGeom.mjGEOM_CYLINDER:
+            # Wheels: one contact point, like a tire's contact patch. A 4 cm cylinder touches the floor at both
+            # edges, which scrub against each other when turning and slow the turn by 5-15%
+            geom.type = mujoco.mjtGeom.mjGEOM_SPHERE
+            geom.size = [radius, 0, 0]
 
     # Free-floating base. base_footprint is massless in the URDF; give it a token mass so it can carry
     # the free joint (MuJoCo needs mass on moving bodies).
@@ -151,24 +181,17 @@ def _build() -> tuple[str, str]:
         joint.frictionloss, joint.armature = 0.0, 0.01
         joint.damping = [0.01, 0.0, 0.0]
 
-    # Base in body velocities, like LeRobot's x.vel / theta.vel and ROS cmd_vel: two velocity servos on
-    # orthogonal wheel combinations. Tendon velocity = forward speed (m/s) and yaw rate (rad/s)
-    forward = spec.add_tendon(name="base_forward")
-    turn = spec.add_tendon(name="base_turn")
-    forward.wrap_joint(WHEEL_JOINTS["left"], sign["left"] * radius / 2)
-    forward.wrap_joint(WHEEL_JOINTS["right"], sign["right"] * radius / 2)
-    turn.wrap_joint(WHEEL_JOINTS["left"], -sign["left"] * radius / separation)
-    turn.wrap_joint(WHEEL_JOINTS["right"], sign["right"] * radius / separation)
-    # Stiff gains: the STS3215 closes its own speed loop in wheel mode, so the real base tracks commands closely
-    # Force limits keep each wheel near the servo torque: torque = coef * tendon force
-    for tendon, kv, limit, coef in ((forward, 400.0, MAX_LINEAR, radius / 2),
-                                    (turn, 50.0, MAX_ANGULAR, radius / separation)):
-        act = spec.add_actuator(name=tendon.name, target=tendon.name, trntype=mujoco.mjtTrn.mjTRN_TENDON)
-        act.set_to_velocity(kv=kv)
+    # Base: one velocity servo per wheel, named after its joint, as ros2_control's diff_drive_controller expects.
+    # It assumes a positive wheel speed drives forward on both sides
+    if sign != {"left": 1.0, "right": 1.0}:
+        raise RuntimeError(f"wheel joint axes must point +y so positive speed drives forward: {sign}")
+    for name in WHEEL_JOINTS.values():
+        act = spec.add_actuator(name=name, target=name, trntype=mujoco.mjtTrn.mjTRN_JOINT)
+        act.set_to_velocity(kv=WHEEL_KV)
         act.ctrllimited = mujoco.mjtLimited.mjLIMITED_TRUE
-        act.ctrlrange = [-limit, limit]
+        act.ctrlrange = [-MAX_LINEAR / radius, MAX_LINEAR / radius]
         act.forcelimited = mujoco.mjtLimited.mjLIMITED_TRUE
-        act.forcerange = [-SERVO_TORQUE / coef, SERVO_TORQUE / coef]
+        act.forcerange = [-SERVO_TORQUE, SERVO_TORQUE]
 
     # Cameras. MuJoCo cameras look along -z with +y up
     # 3 cm forward of head_camera_link: the lens sits at the front of the camera housing mesh.
@@ -182,8 +205,8 @@ def _build() -> tuple[str, str]:
         spec.body(body).add_site(name=site, pos=GRIPPER_SITE_POS, size=[0.008, 0, 0], rgba=[1, 0.2, 0.2, 0.8],
                                  group=COLLISION_GROUP)
 
-    spec.compile()
-    xml = spec.to_xml()
+    model = spec.compile()
+    xml = portable_actuators(spec.to_xml(), model)
     header = (f"<!-- Generated by xlerobot_sim/scripts/build_mjcf.py from xlerobot_description/urdf/"
               f"xlerobot.urdf.xacro. Do not edit; rerun the script.\n"
               f"     Wheel radius {radius:.3f} m, separation {separation:.3f} m (from the URDF). -->\n")
