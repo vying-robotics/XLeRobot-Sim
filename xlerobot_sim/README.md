@@ -45,14 +45,30 @@ The head isn't under ros2_control: its servos are disconnected on the robot, and
 
 ```bash
 # Second shell in the same container (from the host)
-docker exec -it $(docker ps -q --filter name=dev-run | head -1) bash   # newest dev container; docker ps lists them all
+docker exec -it $(docker ps -q --filter name=dev-run | head -1) bash   # newest dev container
 source install/setup.bash
 
 # Drive with the keyboard
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true -r cmd_vel:=/diff_drive_controller/cmd_vel
+
 # Arms: both at a pose (Rotation, Pitch, Elbow, Wrist_Pitch, Wrist_Roll, Jaw; left then right)
 ros2 topic pub --once /arms_controller/commands std_msgs/msg/Float64MultiArray "{data: [0, 1, 1, 1.2, 0, 0.3, 0, 1, 1, 1.2, 0, 0.3]}"
+
 ```
+
+### Drive twin with the robot's topics
+
+`twin_bridge` (started by `sim.launch.py`; `bridge:=false` turns it off) feeds the twin the same topics as the real driver: `joint_commands` (`sensor_msgs/JointState`, LeRobot names `left_arm_shoulder_pan` …, radians, grippers 0–1) and `cmd_vel` (`geometry_msgs/Twist`). So the leader arms, `joy_teleop` or a policy drive the twin unchanged. In a second shell:
+
+```bash
+# Leader arms through usual relay, without the real driver (mock_hardware:=true for sine-wave mock leaders)
+ros2 launch xlerobot_bringup leader_follower.launch.py use_driver:=false
+
+# Gamepad
+ros2 launch xlerobot_bringup joy_teleop.launch.py use_driver:=false
+```
+
+`config/twin_bridge.yaml` maps LeRobot's joints onto the twin: per joint, twin angle = sign × LeRobot angle + offset, and the gripper's 0–1 opening onto the jaw angle. The defaults (sign 1, offset 0) assume LeRobot's calibrated zero is the twin's zero pose (arms straight forward); measure the real offsets once the arms are calibrated. `swap_sides: true` if LeRobot's `left_arm` is the robot's right arm. The base stops 0.25 s after the last `cmd_vel`, like the driver.
 
 `urdf/xlerobot_mujoco.urdf.xacro` is the description plus the `<ros2_control>` block; the plugin drives each listed joint through the MJCF actuator with the same name. The plugin bundles MuJoCo 3.12, so the generator writes actuators that MuJoCo 3 can read.
 
@@ -63,10 +79,12 @@ ros2 topic pub --once /arms_controller/commands std_msgs/msg/Float64MultiArray "
 | `mjcf/xlerobot.xml` | Robot model. **Generated; don't edit.** |
 | `mjcf/scene.xml` | Floor, work table (1.40 × 0.60 m top, surface at 0.732 m, near edge at x = 0.03 m against the cart's top-tray front), 24 × 4 × 6 cm box at x = 0.19 m, `ready` keyframe |
 | `scripts/build_mjcf.py` | URDF (xacro) → `mjcf/xlerobot.xml`. Rerun after any URDF change; `--check` reports whether the file is out of date |
+| `scripts/twin_bridge.py` | ROS 2 node: the real driver's `joint_commands` and `cmd_vel` → the twin's controllers |
 | `scripts/scripted_lift.py` | Scripted two-handed grasp, lift, hold and set-down (IK on the fixed fingertips). `--write-ready` re-solves the scene's `ready` keyframe, by joint name, after model or scene changes |
 | `test/test_sim.py` | Model checks: up to date with the URDF, at rest, driving, cameras, lift |
 | `urdf/xlerobot_mujoco.urdf.xacro` | Description + `<ros2_control>` block for `mujoco_ros2_control` |
 | `config/controllers.yaml` | Controller manager and controllers |
+| `config/twin_bridge.yaml` | LeRobot → twin joint mapping (signs, offsets, gripper range, side swap) |
 | `launch/sim.launch.py` | The twin under ros2_control |
 | `meshes` | Link to `xlerobot_description`'s meshes (the MJCF's mesh folder) |
 

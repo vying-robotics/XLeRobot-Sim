@@ -2,6 +2,9 @@
 
     ros2 launch xlerobot_sim sim.launch.py              # MuJoCo window
     ros2 launch xlerobot_sim sim.launch.py headless:=true rviz:=true
+
+twin_bridge (bridge:=true, the default) also lets the real robot's command topics drive the twin: joint_commands
+(e.g. from the leader arms) and cmd_vel.
 """
 
 from launch import LaunchDescription
@@ -38,6 +41,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("headless", default_value="false", description="Run without the MuJoCo window"),
         DeclareLaunchArgument("rviz", default_value="false", description="Open RViz"),
+        DeclareLaunchArgument("bridge", default_value="true",
+                              description="Bridge joint_commands and cmd_vel to the twin (twin_bridge)"),
         Node(
             package="robot_state_publisher",
             executable="robot_state_publisher",
@@ -53,6 +58,13 @@ def generate_launch_description():
             on_exit=Shutdown(),
         ),
         *spawners,
+        Node(
+            package="xlerobot_sim",
+            executable="twin_bridge.py",
+            parameters=[PathJoinSubstitution([sim_share, "config", "twin_bridge.yaml"]), {"use_sim_time": True}],
+            output="screen",
+            condition=IfCondition(LaunchConfiguration("bridge")),
+        ),
         Node(
             package="rviz2",
             executable="rviz2",

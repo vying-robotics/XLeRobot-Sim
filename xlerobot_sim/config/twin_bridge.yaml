@@ -1,0 +1,14 @@
+# Maps the real robot's command topics onto the twin (scripts/twin_bridge.py).
+twin_bridge:
+  ros__parameters:
+    joint_command_topic: joint_commands
+    cmd_vel_topic: cmd_vel
+    # true if LeRobot's left_arm (bus 1) turns out to be the robot's right arm
+    swap_sides: false
+    # Per twin joint: Rotation_L, Pitch_L, Elbow_L, Wrist_Pitch_L, Wrist_Roll_L, Jaw_L, then the same for _R.
+    # twin angle = sign * LeRobot angle + offset (rad). Placeholders until measured on the real arms; the Jaw entries
+    # are ignored (grippers use gripper_closed / gripper_open)
+    signs: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    offsets: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    gripper_closed: -0.37
+    gripper_open: 1.5

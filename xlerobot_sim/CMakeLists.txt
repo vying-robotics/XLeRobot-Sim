@@ -8,6 +8,10 @@ install(
   DIRECTORY mjcf urdf config launch
   DESTINATION share/${PROJECT_NAME}
 )
+install(
+  PROGRAMS scripts/twin_bridge.py
+  DESTINATION lib/${PROJECT_NAME}
+)
 # The MJCF loads meshes from ../meshes. In the source tree that is a link to ../xlerobot_description/meshes; when
 # installed, link share/xlerobot_sim/meshes to the installed description meshes (works with or without --merge-install)
 install(CODE "execute_process(COMMAND \${CMAKE_COMMAND} -E create_symlink
