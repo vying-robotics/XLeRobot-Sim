@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Scripted two-handed hold-and-place in the MuJoCo twin.
 
-A physics check for the model (can both grippers hold, lift and set down the box?) and a starting point
-for scripted demonstrations. Runs headless and prints the box height per phase, or live in the viewer:
+Physics check for the model (can both grippers hold, lift and set down the box?)
+    and a starting point for scripted demonstrations.
 
+Runs headless and prints the box height per phase, or live in the viewer:
     python scripts/scripted_lift.py
     python scripts/scripted_lift.py --view
-    python scripts/scripted_lift.py --write-ready   # re-solve the scene's `ready` keyframe (after model changes)
+    python scripts/scripted_lift.py --write-ready   # re-solve scene's `ready` keyframe (after model changes)
 """
 
 import argparse
@@ -20,14 +21,14 @@ import numpy as np
 SCENE = Path(__file__).resolve().parents[1] / "mjcf" / "scene.xml"
 
 ARM_JOINTS = ("Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll")
-# URDF chain -> (fixed-jaw body, side): chain _L is on the robot's left (+y), _R on its right (-y).
+# URDF chain -> (fixed-jaw body, side): chain _L is on the robot's left (+y), _R on its right (-y)
 CHAINS = {"L": ("Fixed_Jaw", 1.0), "R": ("Fixed_Jaw_2", -1.0)}
 FIXED_TIP = np.array([0.0108, -0.1064, 0.0])  # fixed fingertip in the Fixed_Jaw frame (from the jaw mesh)
 FINGER_DIR = np.array([0.0, 0.0, -1.0])       # fingers straight down
 OPEN_DIR = np.array([1.0, 0.0, 0.0])          # the moving finger opens toward the box's far face (+x)
 JAW_OPEN, JAW_CLOSED = 0.9, -0.37             # rad; -0.37 is the joint limit (fully closed)
 
-# Grasp geometry relative to the box (m): fixed fingertip in front of the near face, inset from the end.
+# Grasp geometry relative to box (m): fixed fingertip in front of the near face, inset from the end
 TIP_FRONT_GAP = 0.012
 TIP_END_INSET = 0.016
 TIP_ABOVE_TABLE = 0.011
@@ -49,8 +50,9 @@ class TwinArms:
         b = self.bodies[chain]
         return data.xpos[b] + data.xmat[b].reshape(3, 3) @ FIXED_TIP
 
-    def solve(self, chain: str, target: np.ndarray, q: np.ndarray, iters: int = 200) -> tuple[np.ndarray, float]:
-        """Joint angles that put the fixed fingertip at target, fingers down, jaw opening toward +x."""
+    def solve(self, chain: str, target: np.ndarray, q: np.ndarray, iters: int = 200,
+              open_dir: np.ndarray = OPEN_DIR) -> tuple[np.ndarray, float]:
+        """Joint angles that put the fixed fingertip at target, fingers down, jaw opening toward open_dir."""
         lo, hi = self.m.jnt_range[self.joints[chain]].T
         b = self.bodies[chain]
 
@@ -60,7 +62,7 @@ class TwinArms:
             rot = self.ik.xmat[b].reshape(3, 3)
             finger, hinge = -rot[:, 1], rot[:, 2]
             return np.concatenate([10 * (self.fixed_tip(self.ik, chain) - target),
-                                   0.5 * (finger - FINGER_DIR), 0.5 * (-np.cross(hinge, finger) - OPEN_DIR)])
+                                   0.5 * (finger - FINGER_DIR), 0.5 * (-np.cross(hinge, finger) - open_dir)])
 
         for _ in range(iters):
             r = residual(q)

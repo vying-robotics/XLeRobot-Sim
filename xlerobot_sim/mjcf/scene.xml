@@ -38,6 +38,11 @@
       <geom type="cylinder" size="0.02 0.350" pos="-0.2400 -0.6401 0.350" material="leg"/>
     </body>
 
+    <!-- Place target for the hold-and-place task: a thin green pad, visual only (no contacts).
+          Moved per episode by scripts/hold_place_env.py -->
+    <geom name="place_target" type="box" size="0.03 0.13 0.0005" pos="0.19 0.08 0.7322" rgba="0.2 0.7 0.3 1"
+          contype="0" conaffinity="0"/>
+
     <!-- Hold-and-place object: 24 x 4 x 6 cm, 0.2 kg; each gripper clamps the front and back faces near one end. -->
     <body name="box" pos="0.19 0 0.7617">
       <freejoint name="box"/>

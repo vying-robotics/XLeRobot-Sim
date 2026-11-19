@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Evaluate a trained LeRobot policy on hold-and-place task in the MuJoCo twin.
+
+Runs new random layouts (a different seed range from record_scripted.py),
+    feeds the policy the same observations a real recording has (hold_place_env.py),
+    and reports the success rate.
+
+The policy runs as LeRobot runs it on a real robot:
+    build_inference_frame -> preprocessor -> select_action -> postprocessor -> make_robot_action
+
+    python scripts/eval_policy.py --policy <run>/checkpoints/last/pretrained_model --episodes 20
+    python scripts/eval_policy.py --policy <...> --episodes 3 --view
+    python scripts/eval_policy.py --policy <...> --episodes 5 --video <folder>   # MP4 per episode
+"""
+
+import argparse
+import os
+import sys
+import time
+from pathlib import Path
+
+if "--view" not in sys.argv:
+    os.environ.setdefault("MUJOCO_GL", "egl")
+
+import numpy as np
+import torch
+
+import hold_place_env as env_mod
+from hold_place_env import FPS, TASK, HoldPlaceEnv
+from record_scripted import ScriptedHoldPlace
+
+
+def load_policy(path: str, device: str):
+    from lerobot.configs.policies import PreTrainedConfig
+    from lerobot.policies.factory import get_policy_class, make_pre_post_processors
+
+    config = PreTrainedConfig.from_pretrained(path)
+    policy = get_policy_class(config.type).from_pretrained(path)
+    policy.to(device).eval()
+    pre, post = make_pre_post_processors(policy.config, pretrained_path=path,
+                                         preprocessor_overrides={"device_processor": {"device": device}})
+    return policy, pre, post
+
+
+class EpisodeVideo:
+    """H.264 MP4 of what policy sees: head camera, with both wrist cameras stacked on the right"""
+
+    def __init__(self, path: Path):
+        import av
+        self.path = path
+        self.container = av.open(str(path), mode="w")
+        self.stream = self.container.add_stream("libx264", rate=FPS)
+        self.stream.width, self.stream.height, self.stream.pix_fmt = 960, 480, "yuv420p"
+
+    def add(self, obs: dict) -> None:
+        import av
+        wrists = np.concatenate([obs["left_wrist"][::2, ::2], obs["right_wrist"][::2, ::2]], axis=0)
+        frame = np.ascontiguousarray(np.concatenate([obs["head"], wrists], axis=1))
+        for packet in self.stream.encode(av.VideoFrame.from_ndarray(frame, format="rgb24")):
+            self.container.mux(packet)
+
+    def close(self, name: str) -> Path:
+        for packet in self.stream.encode():
+            self.container.mux(packet)
+        self.container.close()
+        return self.path.rename(self.path.with_name(name))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Evaluate a policy on hold-and-place in the twin.")
+    parser.add_argument("--policy", required=True, help="checkpoint's pretrained_model folder")
+    parser.add_argument("--episodes", type=int, default=20)
+    parser.add_argument("--seed", type=int, default=1000, help="layout seed (recording uses 0)")
+    parser.add_argument("--seconds", type=float, default=12.0, help="episode length (demos take ~9.5 s)")
+    parser.add_argument("--device", default="cuda")
+    parser.add_argument("--view", action="store_true", help="watch in the MuJoCo viewer")
+    parser.add_argument("--video", type=Path, default=None, help="folder for an MP4 per episode")
+    args = parser.parse_args()
+    if args.video:
+        args.video.mkdir(parents=True, exist_ok=True)
+
+    from lerobot.policies.utils import build_inference_frame, make_robot_action
+
+    policy, pre, post = load_policy(args.policy, args.device)
+    features = env_mod.dataset_features()
+    keys = env_mod.ARM_KEYS + env_mod.BASE_KEYS
+    env = HoldPlaceEnv(render=True)
+    reachable = ScriptedHoldPlace(env)
+    rng = np.random.default_rng(args.seed)
+
+    viewer = None
+    if args.view:
+        import mujoco.viewer
+        viewer = mujoco.viewer.launch_passive(env.m, env.d)
+
+    results = []
+    t0 = time.time()
+    for ep in range(args.episodes):
+        while True:  # same layouts the scripted demos can do
+            layout = env.reset(rng)
+            if reachable.plan(layout, rng) is not None:
+                break
+        policy.reset()
+        video = EpisodeVideo(args.video / f"ep{ep:02d}.mp4") if args.video else None
+        for _ in range(round(args.seconds * FPS)):
+            obs = env.observation()
+            if video is not None:
+                video.add(obs)
+            batch = build_inference_frame(obs, args.device, features, task=TASK, robot_type=env_mod.ROBOT_TYPE)
+            with torch.inference_mode():
+                action = post(policy.select_action(pre(batch)))
+            named = make_robot_action(action, features)
+            env.set_action(np.array([named[k] for k in keys]))
+            env.step_frame()
+            if viewer is not None:
+                viewer.sync()
+        ok, info = env.success()
+        results.append(ok)
+        if video is not None:
+            video.close(f"ep{ep:02d}_{'success' if ok else 'fail'}.mp4")
+        print(f"episode {ep}: {'success' if ok else 'fail   '}  box {info['dist'] * 100:4.1f} cm from target, "
+              f"tilt {info['tilt']:4.1f} deg, resting {info['resting']}, released {info['released']}  "
+              f"[{time.time() - t0:.0f} s]")
+    print(f"success rate: {sum(results)}/{len(results)} = {100 * sum(results) / len(results):.0f}%")
+    if viewer is not None:
+        viewer.close()
+
+
+if __name__ == "__main__":
+    main()

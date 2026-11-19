@@ -53,7 +53,6 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true
 
 # Arms: both at a pose (Rotation, Pitch, Elbow, Wrist_Pitch, Wrist_Roll, Jaw; left then right)
 ros2 topic pub --once /arms_controller/commands std_msgs/msg/Float64MultiArray "{data: [0, 1, 1, 1.2, 0, 0.3, 0, 1, 1, 1.2, 0, 0.3]}"
-
 ```
 
 ### Drive twin with the robot's topics
@@ -72,6 +71,19 @@ ros2 launch xlerobot_bringup joy_teleop.launch.py use_driver:=false
 
 `urdf/xlerobot_mujoco.urdf.xacro` is the description plus the `<ros2_control>` block; the plugin drives each listed joint through the MJCF actuator with the same name. The plugin bundles MuJoCo 3.12, so the generator writes actuators that MuJoCo 3 can read.
 
+## Sim data pipeline (LeRobot)
+
+Scripted demos → LeRobot dataset → policy training → evaluation in the twin, for the two-handed hold-and-place task: the box and a green target pad are placed at random, and the box has to end up on the pad, upright and released. In the `lerobot` conda env:
+
+```bash
+cd src/xlerobot_sim
+python scripts/record_scripted.py --episodes 50 --repo-id local/xlerobot_sim_hold_place # --view to watch instead
+lerobot-train --dataset.repo_id=local/xlerobot_sim_hold_place --policy.type=act ...     # flags: training/README.md
+python scripts/eval_policy.py --policy <run>/checkpoints/last/pretrained_model --episodes 20 [--video <folder>] [--view]
+```
+
+The dataset has the real robot's LeRobot features (`xlerobot_2wheels`, degrees, no head): `observation.state` / `action` with the 12 arm joints plus `x.vel` / `theta.vel`, and the `head`, `left_wrist`, `right_wrist` images at 640 × 480, 30 fps. So sim and real recordings train together. Twin angles map to LeRobot units through `config/twin_bridge.yaml`, the same mapping as `twin_bridge`. Only episodes where the script succeeds are saved; evaluation uses a different seed range than recording, and only layouts the script can reach. `--video` saves an MP4 per episode (head camera, with both wrist cameras on the right), named by result.
+
 ## Files
 
 | File | Contents |
@@ -79,6 +91,9 @@ ros2 launch xlerobot_bringup joy_teleop.launch.py use_driver:=false
 | `mjcf/xlerobot.xml` | Robot model. **Generated; don't edit.** |
 | `mjcf/scene.xml` | Floor, work table (1.40 × 0.60 m top, surface at 0.732 m, near edge at x = 0.03 m against the cart's top-tray front), 24 × 4 × 6 cm box at x = 0.19 m, `ready` keyframe |
 | `scripts/build_mjcf.py` | URDF (xacro) → `mjcf/xlerobot.xml`. Rerun after any URDF change; `--check` reports whether the file is out of date |
+| `scripts/hold_place_env.py` | Hold-and-place task: random layouts, LeRobot-unit observations and actions, success check |
+| `scripts/record_scripted.py` | Scripted demos → LeRobot dataset |
+| `scripts/eval_policy.py` | Runs a trained LeRobot policy in the twin; success rate, optional videos |
 | `scripts/twin_bridge.py` | ROS 2 node: the real driver's `joint_commands` and `cmd_vel` → the twin's controllers |
 | `scripts/scripted_lift.py` | Scripted two-handed grasp, lift, hold and set-down (IK on the fixed fingertips). `--write-ready` re-solves the scene's `ready` keyframe, by joint name, after model or scene changes |
 | `test/test_sim.py` | Model checks: up to date with the URDF, at rest, driving, cameras, lift |
