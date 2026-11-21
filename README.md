@@ -18,6 +18,7 @@ This repository is also the colcon workspace. Packages live in `src/`.
 | `src/xlerobot_tasks` | Task sequencer: navigate, dock, hold and place |
 | `training/` | LeRobot / GR00T training configs and scripts (not a ROS package) |
 | `tools/` | Robot setup tools (LeRobot, not ROS): `read_joints.py` (live joint angles, twin offsets), `calibrate_head.py`, `set_head.py`, `focus_camera.py` |
+| `hardware/` | This robot's udev rules and LeRobot calibration (see its README before using them on another robot) |
 | `docs/` | Hardware notes and setup guides |
 | `docker/` | Jazzy dev container for the workstation |
 
