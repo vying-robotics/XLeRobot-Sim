@@ -127,7 +127,7 @@ Arguments:
 | `head` | RGB head camera in the URDF's `head_camera_link` (3 cm forward, at the lens), fixed 55° down | 70° (placeholder) |
 | `left_wrist`, `right_wrist` | RGB wrist cameras in the URDF's `Left_Arm_Camera` (`_L` arm) / `Right_Arm_Camera` (`_R` arm) frames, looking along the fingers | 70° (placeholder) |
 
-The names match LeRobot's camera keys, so sim and real images line up. The field of view is a placeholder: set `RGB_FOVY` in `build_mjcf.py` once it's measured (`docs/hardware.md`)
+The names match LeRobot's camera keys, so sim and real images line up. The field of view is the real cameras' measured 69° vertical (`RGB_FOVY` in `build_mjcf.py`; measurement in `docs/hardware.md`)
 
 ## Joints and units
 

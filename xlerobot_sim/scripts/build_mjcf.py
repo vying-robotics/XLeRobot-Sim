@@ -46,10 +46,10 @@ MAX_LINEAR = 0.30   # m/s
 # Wheel speed servo gain, N*m per rad/s. Stiff: the STS3215 closes its own speed loop in wheel mode
 WHEEL_KV = 3.0
 
-# Cameras, named by role to match LeRobot's camera keys (head, left_wrist, right_wrist). RGB_FOVY is a placeholder
-# until the cameras' field of view is measured. The head camera is fixed (head servos disconnected) at HEAD_TILT
+# Cameras, named by role to match LeRobot's camera keys (head, left_wrist, right_wrist). RGB_FOVY is the measured
+# vertical field of view at 640x480 (focal length ~349 px; no visible distortion over the central image). The head camera is fixed (head servos disconnected) at HEAD_TILT
 # degrees down in the URDF's head_camera_link, which faces forward; 55 deg centers the grippers at the table.
-RGB_FOVY = 70.0
+RGB_FOVY = 69.0
 HEAD_TILT = 55.0
 
 # Robot geoms collide with the world (floor, table, objects) but not with each other: the URDF's
