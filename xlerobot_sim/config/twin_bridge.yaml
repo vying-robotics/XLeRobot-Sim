@@ -6,9 +6,10 @@ twin_bridge:
     # true if LeRobot's left_arm (bus 1) turns out to be the robot's right arm
     swap_sides: false
     # Per twin joint: Rotation_L, Pitch_L, Elbow_L, Wrist_Pitch_L, Wrist_Roll_L, Jaw_L, then the same for _R.
-    # twin angle = sign * LeRobot angle + offset (rad). Placeholders until measured on the real arms; the Jaw entries
-    # are ignored (grippers use gripper_closed / gripper_open)
-    signs: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-    offsets: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    # twin angle = sign * LeRobot angle + offset (rad). Measured 2026-11-20 with tools/read_joints.py at the twin's zero
+    # pose (both arms straight forward, horizontal); signs from moving each joint. The Jaw entries are ignored
+    # (grippers use gripper_closed / gripper_open)
+    signs: [1, -1, 1, 1, -1, 1, 1, -1, 1, 1, -1, 1]
+    offsets: [0.1134, 1.5935, 1.4399, -0.014, -0.0855, 0, 0.0436, 1.5952, 1.4434, -0.0628, -0.0017, 0]
     gripper_closed: -0.37
     gripper_open: 1.5
