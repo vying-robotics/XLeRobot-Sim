@@ -93,7 +93,7 @@ def main() -> None:
     parser.add_argument("--policy", required=True, help="checkpoint's pretrained_model folder")
     parser.add_argument("--episodes", type=int, default=20)
     parser.add_argument("--seed", type=int, default=1000, help="layout seed (recording uses 0)")
-    parser.add_argument("--seconds", type=float, default=12.0, help="episode length (demos take ~9.5 s)")
+    parser.add_argument("--seconds", type=float, default=14.0, help="episode length (demos take ~11 s)")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--view", action="store_true", help="watch in the MuJoCo viewer")
     parser.add_argument("--video", type=Path, default=None, help="folder for an MP4 per episode")

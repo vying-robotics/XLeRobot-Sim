@@ -33,9 +33,9 @@ from scripted_lift import JAW_CLOSED, JAW_OPEN, LIFT, TIP_ABOVE_TABLE, TIP_END_I
 PHASES = (("above", 1.0), ("lower", 1.2),
           ("close", 0.8), ("lift", 1.2),
           ("carry", 1.6), ("place", 1.2),
-          ("release", 0.6), ("retract", 1.0))
+          ("release", 1.0), ("retract", 1.0))
 DURATION_JITTER = 0.15
-FINAL_HOLD = 0.5  # s at the end, so policy also learns to stay put
+FINAL_HOLD = 2.0  # s hold still at the end (jaws open, arms retracted), so policy learns to stop instead of re-grasping
 
 
 class ScriptedHoldPlace:
