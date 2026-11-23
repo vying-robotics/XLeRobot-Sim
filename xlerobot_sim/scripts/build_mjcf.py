@@ -230,9 +230,17 @@ def main() -> None:
     print(f"wrote {rel}: {summary}")
 
 
-# Wrist camera orientation in the URDF's *_Arm_Camera frames: looks along the fingers (frame +x), image up
-# away from the jaw (the side the camera is mounted on). Derived from the zero-pose geometry, same for both arms
-WRIST_CAMERA_QUAT = [math.sqrt(0.5), 0, -math.sqrt(0.5), 0]
+# Wrist camera orientation in the URDF's *_Arm_Camera frames: 
+#   looks along the fingers (frame +x), 
+#   image up away from jaw (the side camera is mounted on), 
+#   then pitched WRIST_CAMERA_TILT degrees toward the jaws.
+# Tilt is matched to real wrist cameras (fixed mounts): with twin at the real arm pose,
+#   closed jaws' tip sits ~2/3 down the image in both (0 deg put it at the bottom edge). 
+# Same for both arms
+WRIST_CAMERA_TILT = 20.0
+_t = math.radians(-WRIST_CAMERA_TILT) / 2
+WRIST_CAMERA_QUAT = (lambda q: (q / np.linalg.norm(q)).tolist())(np.array([
+    math.sqrt(0.5) * math.cos(_t), math.sqrt(0.5) * math.sin(_t), -math.sqrt(0.5) * math.cos(_t), math.sqrt(0.5) * math.sin(_t)]))
 # Between the fingertips in the Fixed_Jaw frames (from the jaw meshes at zero pose).
 GRIPPER_SITE_POS = [-0.007, -0.087, 0.0]
 
