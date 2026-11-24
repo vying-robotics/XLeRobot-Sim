@@ -33,7 +33,7 @@ class TwinBridge(Node):
         self.declare_parameter("signs", [1.0] * 12)
         self.declare_parameter("offsets", [0.0] * 12)
         self.declare_parameter("gripper_closed", -0.37)  # Jaw angle (rad) for a fully closed gripper (0.0)
-        self.declare_parameter("gripper_open", 1.5)      # Jaw angle (rad) for a fully open gripper (1.0)
+        self.declare_parameter("gripper_open", 1.33)     # Jaw angle (rad) for a fully open gripper (1.0)
 
         swap = bool(self.get_parameter("swap_sides").value)
         self._signs = [float(v) for v in self.get_parameter("signs").value]

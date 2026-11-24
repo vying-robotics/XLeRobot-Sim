@@ -17,14 +17,13 @@
     <mesh name="Lower_Arm_Motor" content_type="model/stl" file="Lower_Arm_Motor.stl"/>
     <mesh name="Wrist_Pitch_Roll" content_type="model/stl" file="Wrist_Pitch_Roll.stl"/>
     <mesh name="Wrist_Pitch_Roll_Motor" content_type="model/stl" file="Wrist_Pitch_Roll_Motor.stl"/>
-    <mesh name="Fixed_Jaw" content_type="model/stl" file="Fixed_Jaw.stl"/>
+    <mesh name="Fixed_Jaw_body" content_type="model/stl" file="Fixed_Jaw_body.stl"/>
+    <mesh name="Fin_Ray_fixed" content_type="model/stl" file="Fin_Ray_fixed.stl"/>
     <mesh name="Fixed_Jaw_part1.ply.convex" content_type="model/stl" file="Fixed_Jaw_part1.ply.convex.stl"/>
-    <mesh name="Fixed_Jaw_part2.ply.convex" content_type="model/stl" file="Fixed_Jaw_part2.ply.convex.stl"/>
     <mesh name="Fixed_Jaw_Motor" content_type="model/stl" file="Fixed_Jaw_Motor.stl"/>
-    <mesh name="Moving_Jaw" content_type="model/stl" file="Moving_Jaw.stl"/>
+    <mesh name="Moving_Jaw_body" content_type="model/stl" file="Moving_Jaw_body.stl"/>
+    <mesh name="Fin_Ray_moving" content_type="model/stl" file="Fin_Ray_moving.stl"/>
     <mesh name="Moving_Jaw_part1.ply.convex" content_type="model/stl" file="Moving_Jaw_part1.ply.convex.stl"/>
-    <mesh name="Moving_Jaw_part2.ply.convex" content_type="model/stl" file="Moving_Jaw_part2.ply.convex.stl"/>
-    <mesh name="Moving_Jaw_part3.ply.convex" content_type="model/stl" file="Moving_Jaw_part3.ply.convex.stl"/>
     <mesh name="XLeRobot_camera1" content_type="model/stl" file="XLeRobot_camera1.stl" scale="0.001 0.001 0.001"/>
     <mesh name="XLeRobot_camera2" content_type="model/stl" file="XLeRobot_camera2.stl" scale="0.001 0.001 0.001"/>
     <mesh name="topbase1" content_type="model/stl" file="topbase1.stl" scale="0.001 0.001 0.001"/>
@@ -33,6 +32,9 @@
     <mesh name="tophead4" content_type="model/stl" file="tophead4.stl" scale="0.001 0.001 0.001"/>
     <mesh name="tophead5" content_type="model/stl" file="tophead5.stl" scale="0.001 0.001 0.001"/>
     <mesh name="tophead6" content_type="model/stl" file="tophead6.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="Fin_Ray_moving_seg0" content_type="model/stl" file="Fin_Ray_moving_seg0.stl"/>
+    <mesh name="Fin_Ray_moving_seg1" content_type="model/stl" file="Fin_Ray_moving_seg1.stl"/>
+    <mesh name="Fin_Ray_moving_seg2" content_type="model/stl" file="Fin_Ray_moving_seg2.stl"/>
   </asset>
 
   <worldbody>
@@ -162,9 +164,10 @@
                   <body name="Fixed_Jaw" pos="0 -0.0601 0" quat="0.707108 0 0.707105 0">
                     <inertial pos="0.0002136 0.0002451 -0.025187" quat="0.603842 0.354612 0.360831 0.615975" mass="0.087" diaginertia="4.34057e-05 3.76882e-05 2.43061e-05"/>
                     <joint name="Wrist_Roll_L" range="-2.74385 2.84121" actuatorfrcrange="-3.35 3.35" armature="0.1" frictionloss="0.1" axis="0 -1 0"/>
-                    <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.301965 0.301965 0.301965 1" density="0" mesh="Fixed_Jaw"/>
+                    <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.301965 0.301965 0.301965 1" density="0" mesh="Fixed_Jaw_body"/>
+                    <geom pos="-6.245e-17 2.498e-16 8.67362e-18" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.92 0.92 0.88 1" density="0" mesh="Fin_Ray_fixed"/>
                     <geom quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fixed_Jaw_part1.ply.convex"/>
-                    <geom quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fixed_Jaw_part2.ply.convex"/>
+                    <geom pos="-6.245e-17 2.498e-16 8.67362e-18" quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fin_Ray_fixed"/>
                     <site name="gripper_L" size="0.008" pos="-0.007 -0.087 0" group="3" rgba="1 0.2 0.2 0.8"/>
                     <body name="Fixed_Jaw_geom_1">
                       <inertial pos="0 0 0" mass="0" diaginertia="0.1 0.1 0.1"/>
@@ -173,15 +176,28 @@
                     <body name="Moving_Jaw" pos="-0.0202 -0.0244 0" quat="-3.55744e-07 0.0940644 0.995566 3.67656e-06">
                       <inertial pos="-0.001575 -0.0300244 0.0192755" quat="0.696425 0.716922 -0.0244804 -0.0204209" mass="0.012" diaginertia="6.6191e-06 5.30288e-06 1.87802e-06"/>
                       <joint name="Jaw_L" range="-0.374533 1.74533" actuatorfrcrange="-10 10" armature="0.1" frictionloss="0.1"/>
-                      <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.301965 0.301965 0.301965 1" density="0" mesh="Moving_Jaw"/>
+                      <geom type="mesh" contype="0" conaffinity="0" group="2" rgba="0.301965 0.301965 0.301965 1" density="0" mesh="Moving_Jaw_body"/>
                       <geom type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Moving_Jaw_part1.ply.convex"/>
-                      <geom quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Moving_Jaw_part2.ply.convex"/>
-                      <geom quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Moving_Jaw_part3.ply.convex"/>
+                      <body name="Moving_Jaw_fin0" pos="0.000872945 -0.0190767 0">
+                        <joint name="Moving_Jaw_fin0" stiffness="0.4" range="0 1.6" springref="-0.1" armature="0.0005" damping="0.02" limited="true"/>
+                        <geom pos="-0.000872945 0.0190767 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.92 0.92 0.88 1" mesh="Fin_Ray_moving_seg0"/>
+                        <geom pos="-0.000872945 0.0190767 0" quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fin_Ray_moving_seg0"/>
+                        <body name="Moving_Jaw_fin1" pos="-0.00185006 -0.0219084 0">
+                          <joint name="Moving_Jaw_fin1" range="-1.12 0.05" armature="0.0005" damping="0.02" limited="true"/>
+                          <geom pos="0.000977117 0.0409851 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.92 0.92 0.88 1" mesh="Fin_Ray_moving_seg1"/>
+                          <geom pos="0.000977117 0.0409851 0" quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fin_Ray_moving_seg1"/>
+                          <body name="Moving_Jaw_fin2" pos="-0.00185006 -0.0219084 0">
+                            <joint name="Moving_Jaw_fin2" range="-1.12 0.05" armature="0.0005" damping="0.02" limited="true"/>
+                            <geom pos="0.00282718 0.0628935 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.92 0.92 0.88 1" mesh="Fin_Ray_moving_seg2"/>
+                            <geom pos="0.00282718 0.0628935 0" quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fin_Ray_moving_seg2"/>
+                          </body>
+                        </body>
+                      </body>
                     </body>
-                    <body name="Left_Arm_Camera" pos="0 -0.022 0.05" quat="0.499998 0.5 -0.5 -0.500002">
+                    <body name="Left_Arm_Camera" pos="0.0232 -0.0064 0.0636" quat="0.499998 0.5 -0.5 -0.500002">
                       <inertial pos="0 0 0" mass="0" diaginertia="0 0 0"/>
                       <geom pos="-0.015 -0.026 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.301965 0.301965 0.301965 1" density="0" mesh="XLeRobot_camera1"/>
-                      <camera name="left_wrist" quat="0.696364 -0.122788 -0.696364 -0.122788" fovy="69"/>
+                      <camera name="left_wrist" quat="0.587713 -0.146083 -0.792052 -0.0768521" fovy="69"/>
                       <body name="Left_Arm_Camera_geom_1">
                         <inertial pos="0 0 0" mass="0" diaginertia="0.1 0.1 0.1"/>
                         <geom pos="-0.015 -0.026 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.101965 0.101965 0.101965 1" density="0" mesh="XLeRobot_camera2"/>
@@ -245,9 +261,10 @@
                   <body name="Fixed_Jaw_2" pos="0 -0.0601 0" quat="0.707108 0 0.707105 0">
                     <inertial pos="0.0002136 0.0002451 -0.025187" quat="0.603842 0.354612 0.360831 0.615975" mass="0.087" diaginertia="4.34057e-05 3.76882e-05 2.43061e-05"/>
                     <joint name="Wrist_Roll_R" range="-2.74385 2.84121" actuatorfrcrange="-3.35 3.35" armature="0.1" frictionloss="0.1" axis="0 -1 0"/>
-                    <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.301965 0.301965 0.301965 1" density="0" mesh="Fixed_Jaw"/>
+                    <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.301965 0.301965 0.301965 1" density="0" mesh="Fixed_Jaw_body"/>
+                    <geom pos="-6.245e-17 2.498e-16 8.67362e-18" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.92 0.92 0.88 1" density="0" mesh="Fin_Ray_fixed"/>
                     <geom quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fixed_Jaw_part1.ply.convex"/>
-                    <geom quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fixed_Jaw_part2.ply.convex"/>
+                    <geom pos="-6.245e-17 2.498e-16 8.67362e-18" quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fin_Ray_fixed"/>
                     <site name="gripper_R" size="0.008" pos="-0.007 -0.087 0" group="3" rgba="1 0.2 0.2 0.8"/>
                     <body name="Fixed_Jaw_2_geom_1">
                       <inertial pos="0 0 0" mass="0" diaginertia="0.1 0.1 0.1"/>
@@ -256,15 +273,28 @@
                     <body name="Moving_Jaw_2" pos="-0.0202 -0.0244 0" quat="-3.55744e-07 0.0940644 0.995566 3.67656e-06">
                       <inertial pos="-0.001575 -0.0300244 0.0192755" quat="0.696425 0.716922 -0.0244804 -0.0204209" mass="0.012" diaginertia="6.6191e-06 5.30288e-06 1.87802e-06"/>
                       <joint name="Jaw_R" range="-0.374533 1.74533" actuatorfrcrange="-10 10" armature="0.1" frictionloss="0.1"/>
-                      <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.301965 0.301965 0.301965 1" density="0" mesh="Moving_Jaw"/>
+                      <geom type="mesh" contype="0" conaffinity="0" group="2" rgba="0.301965 0.301965 0.301965 1" density="0" mesh="Moving_Jaw_body"/>
                       <geom type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Moving_Jaw_part1.ply.convex"/>
-                      <geom quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Moving_Jaw_part2.ply.convex"/>
-                      <geom quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Moving_Jaw_part3.ply.convex"/>
+                      <body name="Moving_Jaw_2_fin0" pos="0.000872945 -0.0190767 0">
+                        <joint name="Moving_Jaw_2_fin0" stiffness="0.4" range="0 1.6" springref="-0.1" armature="0.0005" damping="0.02" limited="true"/>
+                        <geom pos="-0.000872945 0.0190767 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.92 0.92 0.88 1" mesh="Fin_Ray_moving_seg0"/>
+                        <geom pos="-0.000872945 0.0190767 0" quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fin_Ray_moving_seg0"/>
+                        <body name="Moving_Jaw_2_fin1" pos="-0.00185006 -0.0219084 0">
+                          <joint name="Moving_Jaw_2_fin1" range="-1.12 0.05" armature="0.0005" damping="0.02" limited="true"/>
+                          <geom pos="0.000977117 0.0409851 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.92 0.92 0.88 1" mesh="Fin_Ray_moving_seg1"/>
+                          <geom pos="0.000977117 0.0409851 0" quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fin_Ray_moving_seg1"/>
+                          <body name="Moving_Jaw_2_fin2" pos="-0.00185006 -0.0219084 0">
+                            <joint name="Moving_Jaw_2_fin2" range="-1.12 0.05" armature="0.0005" damping="0.02" limited="true"/>
+                            <geom pos="0.00282718 0.0628935 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.92 0.92 0.88 1" mesh="Fin_Ray_moving_seg2"/>
+                            <geom pos="0.00282718 0.0628935 0" quat="1 0 0 0" type="mesh" conaffinity="0" group="3" rgba="0.5 0.5 0.5 0.4" mesh="Fin_Ray_moving_seg2"/>
+                          </body>
+                        </body>
+                      </body>
                     </body>
-                    <body name="Right_Arm_Camera" pos="0 -0.021 0.05" quat="0.499998 0.5 -0.5 -0.500002">
+                    <body name="Right_Arm_Camera" pos="0.0232 -0.0064 0.0636" quat="0.499998 0.5 -0.5 -0.500002">
                       <inertial pos="0 0 0" mass="0" diaginertia="0 0 0"/>
                       <geom pos="-0.015 -0.026 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.301965 0.301965 0.301965 1" density="0" mesh="XLeRobot_camera1"/>
-                      <camera name="right_wrist" quat="0.696364 -0.122788 -0.696364 -0.122788" fovy="69"/>
+                      <camera name="right_wrist" quat="0.587713 -0.146083 -0.792052 -0.0768521" fovy="69"/>
                       <body name="Right_Arm_Camera_geom_1">
                         <inertial pos="0 0 0" mass="0" diaginertia="0.1 0.1 0.1"/>
                         <geom pos="-0.015 -0.026 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.101965 0.101965 0.101965 1" density="0" mesh="XLeRobot_camera2"/>
@@ -280,21 +310,28 @@
     </body>
   </worldbody>
 
+  <equality>
+    <joint name="Moving_Jaw_fin1_curl" joint1="Moving_Jaw_fin1" joint2="Moving_Jaw_fin0" polycoef="0 -0.7 0 0 0"/>
+    <joint name="Moving_Jaw_fin2_curl" joint1="Moving_Jaw_fin2" joint2="Moving_Jaw_fin0" polycoef="0 -0.7 0 0 0"/>
+    <joint name="Moving_Jaw_2_fin1_curl" joint1="Moving_Jaw_2_fin1" joint2="Moving_Jaw_2_fin0" polycoef="0 -0.7 0 0 0"/>
+    <joint name="Moving_Jaw_2_fin2_curl" joint1="Moving_Jaw_2_fin2" joint2="Moving_Jaw_2_fin0" polycoef="0 -0.7 0 0 0"/>
+  </equality>
+
   <actuator>
-    <position name="Rotation_L" joint="Rotation_L" ctrlrange="-2.16 2.16" forcerange="-3.35 3.35" kp="50" kv="10.0728"/>
-    <position name="Pitch_L" joint="Pitch_L" ctrlrange="-0.22 3.37" forcerange="-3.35 3.35" kp="50" kv="7.21663"/>
-    <position name="Elbow_L" joint="Elbow_L" ctrlrange="-0.22 3.14" forcerange="-3.35 3.35" kp="50" kv="6.20974"/>
-    <position name="Wrist_Pitch_L" joint="Wrist_Pitch_L" ctrlrange="-1.65806 1.65806" forcerange="-3.35 3.35" kp="50" kv="6.45888"/>
-    <position name="Wrist_Roll_L" joint="Wrist_Roll_L" ctrlrange="-2.74385 2.84121" forcerange="-3.35 3.35" kp="50" kv="7.60624"/>
-    <position name="Jaw_L" joint="Jaw_L" ctrlrange="-0.374533 1.74533" forcerange="-3.35 3.35" kp="50" kv="4.4725"/>
-    <position name="Rotation_R" joint="Rotation_R" ctrlrange="-2.16 2.16" forcerange="-3.35 3.35" kp="50" kv="10.0394"/>
-    <position name="Pitch_R" joint="Pitch_R" ctrlrange="-0.22 3.37" forcerange="-3.35 3.35" kp="50" kv="7.21656"/>
-    <position name="Elbow_R" joint="Elbow_R" ctrlrange="-0.22 3.14" forcerange="-3.35 3.35" kp="50" kv="6.20974"/>
-    <position name="Wrist_Pitch_R" joint="Wrist_Pitch_R" ctrlrange="-1.65806 1.65806" forcerange="-3.35 3.35" kp="50" kv="6.45886"/>
-    <position name="Wrist_Roll_R" joint="Wrist_Roll_R" ctrlrange="-2.74385 2.84121" forcerange="-3.35 3.35" kp="50" kv="7.60535"/>
-    <position name="Jaw_R" joint="Jaw_R" ctrlrange="-0.374533 1.74533" forcerange="-3.35 3.35" kp="50" kv="4.4725"/>
-    <position name="head_pan_joint" joint="head_pan_joint" ctrlrange="-3.2 3.2" forcerange="-3.35 3.35" kp="50" kv="7.59982"/>
-    <position name="head_tilt_joint" joint="head_tilt_joint" ctrlrange="-0.76 1.45" forcerange="-3.35 3.35" kp="50" kv="6.28833"/>
+    <position name="Rotation_L" joint="Rotation_L" ctrlrange="-2.16 2.16" forcerange="-3.35 3.35" kp="50" kv="10.0813"/>
+    <position name="Pitch_L" joint="Pitch_L" ctrlrange="-0.22 3.37" forcerange="-3.35 3.35" kp="50" kv="7.22145"/>
+    <position name="Elbow_L" joint="Elbow_L" ctrlrange="-0.22 3.14" forcerange="-3.35 3.35" kp="50" kv="6.21002"/>
+    <position name="Wrist_Pitch_L" joint="Wrist_Pitch_L" ctrlrange="-1.65806 1.65806" forcerange="-3.35 3.35" kp="50" kv="6.45945"/>
+    <position name="Wrist_Roll_L" joint="Wrist_Roll_L" ctrlrange="-2.74385 2.84121" forcerange="-3.35 3.35" kp="50" kv="7.60652"/>
+    <position name="Jaw_L" joint="Jaw_L" ctrlrange="-0.374533 1.74533" forcerange="-3.35 3.35" kp="50" kv="4.47357"/>
+    <position name="Rotation_R" joint="Rotation_R" ctrlrange="-2.16 2.16" forcerange="-3.35 3.35" kp="50" kv="10.0479"/>
+    <position name="Pitch_R" joint="Pitch_R" ctrlrange="-0.22 3.37" forcerange="-3.35 3.35" kp="50" kv="7.22139"/>
+    <position name="Elbow_R" joint="Elbow_R" ctrlrange="-0.22 3.14" forcerange="-3.35 3.35" kp="50" kv="6.21002"/>
+    <position name="Wrist_Pitch_R" joint="Wrist_Pitch_R" ctrlrange="-1.65806 1.65806" forcerange="-3.35 3.35" kp="50" kv="6.45943"/>
+    <position name="Wrist_Roll_R" joint="Wrist_Roll_R" ctrlrange="-2.74385 2.84121" forcerange="-3.35 3.35" kp="50" kv="7.60564"/>
+    <position name="Jaw_R" joint="Jaw_R" ctrlrange="-0.374533 1.74533" forcerange="-3.35 3.35" kp="50" kv="4.47357"/>
+    <position name="head_pan_joint" joint="head_pan_joint" ctrlrange="-3.2 3.2" forcerange="-3.35 3.35" kp="50" kv="7.60002"/>
+    <position name="head_tilt_joint" joint="head_tilt_joint" ctrlrange="-0.76 1.45" forcerange="-3.35 3.35" kp="50" kv="6.28863"/>
     <velocity name="left_wheel_joint" joint="left_wheel_joint" ctrlrange="-4.83871 4.83871" forcerange="-3.35 3.35" kv="3"/>
     <velocity name="right_wheel_joint" joint="right_wheel_joint" ctrlrange="-4.83871 4.83871" forcerange="-3.35 3.35" kv="3"/>
   </actuator>

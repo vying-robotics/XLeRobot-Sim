@@ -32,7 +32,7 @@ ARM_KEYS = [f"{side}_arm_{m}.pos" for side in ("left", "right") for m in MOTORS]
 BASE_KEYS = ["x.vel", "theta.vel"]
 
 # Episode randomization (m, rad): box center and yaw; target pad offset from the box
-BOX_X, BOX_Y, BOX_YAW = (0.17, 0.21), (-0.03, 0.03), (-0.12, 0.12)
+BOX_X, BOX_Y, BOX_YAW = (0.18, 0.22), (-0.03, 0.03), (-0.12, 0.12)
 TARGET_DY, TARGET_DX, TARGET_Y_LIMIT = (0.05, 0.08), (-0.02, 0.02), 0.08
 # Success: box on the pad (center within this distance), upright, resting on the table, both grippers open
 SUCCESS_DIST, SUCCESS_TILT_DEG, SUCCESS_JAW_OPEN = 0.025, 10.0, 0.4

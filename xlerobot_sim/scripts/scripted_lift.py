@@ -26,7 +26,8 @@ CHAINS = {"L": ("Fixed_Jaw", 1.0), "R": ("Fixed_Jaw_2", -1.0)}
 FIXED_TIP = np.array([0.0108, -0.1064, 0.0])  # fixed fingertip in the Fixed_Jaw frame (from the jaw mesh)
 FINGER_DIR = np.array([0.0, 0.0, -1.0])       # fingers straight down
 OPEN_DIR = np.array([1.0, 0.0, 0.0])          # the moving finger opens toward the box's far face (+x)
-JAW_OPEN, JAW_CLOSED = 0.9, -0.37             # rad; -0.37 is the joint limit (fully closed)
+JAW_OPEN, JAW_CLOSED = 1.3, -0.37             # rad -0.37 is joint limit (fully closed),
+                                              # Open wide enough for the fins to clear box width of 6 cm box
 
 # Grasp geometry relative to box (m): fixed fingertip in front of the near face, inset from the end
 TIP_FRONT_GAP = 0.012
@@ -84,7 +85,10 @@ def grasp_geometry(m: mujoco.MjModel, d: mujoco.MjData) -> tuple[float, float, f
 
 def write_ready_keyframe(seed: int = 0) -> None:
     """Solve the `ready` pose (jaws open, fingertips LIFT above the grasp) and write it into scene.xml by name."""
-    m = mujoco.MjModel.from_xml_path(str(SCENE))
+    spec = mujoco.MjSpec.from_file(str(SCENE))
+    for key in list(spec.keys):  # old keyframe no longer fits after the model's joints change
+        spec.delete(key)
+    m = spec.compile()
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
     arms = TwinArms(m)
