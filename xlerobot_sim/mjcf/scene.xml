@@ -43,11 +43,11 @@
     <geom name="place_target" type="box" size="0.04 0.225 0.0005" pos="0.19 0.08 0.7322" rgba="0.2 0.7 0.3 1"
           contype="0" conaffinity="0"/>
 
-    <!-- Hold-and-place object: real box, 42.6 x 6 x 6 cm (mass 0.2 kg assumed);
+    <!-- Hold-and-place object: real box, 42.6 x 6 x 6 cm, 65 g (weighed 2026-11-24);
           each gripper clamps the front and back faces near one end -->
     <body name="box" pos="0.20 0 0.7617">
       <freejoint name="box"/>
-      <geom name="box" type="box" size="0.03 0.213 0.03" mass="0.2" rgba="0.85 0.45 0.15 1"/>
+      <geom name="box" type="box" size="0.03 0.213 0.03" mass="0.065" rgba="0.85 0.45 0.15 1"/>
     </body>
   </worldbody>
 
