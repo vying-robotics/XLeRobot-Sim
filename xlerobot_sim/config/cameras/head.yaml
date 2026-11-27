@@ -1,0 +1,22 @@
+# head: calibrated 2026-11-26 with tools/calibrate_camera.py, ChArUco 8x6, 28.75 mm squares,
+# 30 views, RMS reprojection error 0.276 px; HFOV 85.4 deg, VFOV 69.5 deg at 640x480
+image_width: 640
+image_height: 480
+camera_name: head
+camera_matrix:
+  rows: 3
+  cols: 3
+  data: [347.025274, 0.000000, 319.283577, 0.000000, 345.889313, 268.292421, 0.000000, 0.000000, 1.000000]
+distortion_model: plumb_bob
+distortion_coefficients:
+  rows: 1
+  cols: 5
+  data: [0.071107, -0.096885, -0.002736, -0.002513, 0.025347]
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data: [1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000]
+projection_matrix:
+  rows: 3
+  cols: 4
+  data: [347.025274, 0.000000, 319.283577, 0.000000, 0.000000, 345.889313, 268.292421, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000]

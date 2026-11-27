@@ -1,0 +1,22 @@
+# right_wrist: calibrated 2026-11-26 with tools/calibrate_camera.py, ChArUco 8x6, 28.75 mm squares,
+# 30 views, RMS reprojection error 0.329 px; HFOV 85.4 deg, VFOV 69.5 deg at 640x480
+image_width: 640
+image_height: 480
+camera_name: right_wrist
+camera_matrix:
+  rows: 3
+  cols: 3
+  data: [346.679585, 0.000000, 297.601775, 0.000000, 345.861156, 249.923292, 0.000000, 0.000000, 1.000000]
+distortion_model: plumb_bob
+distortion_coefficients:
+  rows: 1
+  cols: 5
+  data: [0.039969, -0.062624, -0.000470, -0.000959, 0.010547]
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data: [1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000]
+projection_matrix:
+  rows: 3
+  cols: 4
+  data: [346.679585, 0.000000, 297.601775, 0.000000, 0.000000, 345.861156, 249.923292, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000]
