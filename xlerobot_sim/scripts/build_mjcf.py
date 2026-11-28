@@ -63,7 +63,8 @@ VISUAL_GROUP, COLLISION_GROUP = 2, 3
 
 
 def load_urdf_spec() -> mujoco.MjSpec:
-    urdf = xacro.process_file(str(XACRO_FILE)).toxml()
+    # sensors:=false keeps navigation sensor frames (lidar, ZEDs) out of the twin
+    urdf = xacro.process_file(str(XACRO_FILE), mappings={"sensors": "false"}).toxml()
     urdf = urdf.replace("package://xlerobot_description/meshes/", "")
     compiler = (f'<mujoco><compiler meshdir="{MESHDIR}" discardvisual="false" fusestatic="false" '
                 f'balanceinertia="true"/></mujoco>')
