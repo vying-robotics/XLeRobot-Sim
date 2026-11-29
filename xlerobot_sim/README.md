@@ -95,7 +95,7 @@ Arguments:
 | File | Contents |
 | --- | --- |
 | `mjcf/xlerobot.xml` | Robot model. **Generated; don't edit.** |
-| `mjcf/scene.xml` | Floor, work table (1.40 × 0.60 m top, surface at 0.732 m, near edge at x = 0.03 m against cart's top shelf front), real black tray (34.3 × 9.5 × 5 cm with 5 mm lip, 1 mm walls, grey floor, mass a placeholder until weighed), green pad (8 × 45 cm, near edge 11 cm from table edge, center x = 0.18 m), `ready` keyframe |
+| `mjcf/scene.xml` | Floor, work table (1.40 × 0.60 × 0.029 m top, surface at 0.728 m, near edge at x = 0.03 m against cart's top shelf front), real black tray (34.3 × 9.5 × 5 cm with 5 mm lip, 1 mm walls, grey floor, mass a placeholder until weighed), green pad (8 × 45 cm, near edge 11 cm from table edge, center x = 0.18 m), `ready` keyframe |
 | `scripts/build_mjcf.py` | URDF (xacro) → `mjcf/xlerobot.xml`. Rerun after any URDF change; `--check` reports whether the file is out of date |
 | `scripts/hold_place_env.py` | Hold-and-place task: random layouts, LeRobot-unit observations and actions, success check |
 | `scripts/record_scripted.py` | Scripted demos → LeRobot dataset |

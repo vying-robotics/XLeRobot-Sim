@@ -24,7 +24,8 @@ SCENE = Path(__file__).resolve().parents[1] / "mjcf" / "scene.xml"
 ARM_JOINTS = ("Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll")
 # URDF chain -> (fixed-jaw body, side): chain _L is on the robot's left (+y), _R on its right (-y)
 CHAINS = {"L": ("Fixed_Jaw", 1.0), "R": ("Fixed_Jaw_2", -1.0)}
-FIXED_TIP = np.array([0.0108, -0.1064, 0.0])  # fixed fingertip in the Fixed_Jaw frame (from the jaw mesh)
+FIXED_TIP = np.array([0.0095, -0.1067, -0.0048])  # fixed fingertip in the Fixed_Jaw frame:
+                                                  #   midpoint of soft_fin_finger tip edge (URDF fin_fixed origin)
 FINGER_DIR = np.array([0.0, 0.0, -1.0])       # IK default: fingers straight down
 OPEN_DIR = np.array([1.0, 0.0, 0.0])          # IK default: moving finger opens toward +x
 JAW_OPEN, JAW_CLOSED = 1.3, -0.37             # rad -0.37 is joint limit (fully closed),

@@ -30,19 +30,22 @@
     <light pos="0 0 3" dir="0 0 -1" directional="true"/>
     <geom name="floor" type="plane" size="0 0 0.05" material="groundplane"/>
 
-    <!-- Work table: 1.400 x 0.600 x 0.032 m top on 0.70 m legs, surface at 0.7317 m. Long side facing the robot's front,
-         near edge at x = 0.03 m: docked against the cart's top-tray front (x = 0.027 m). -->
+    <!-- Work table: 1.400 x 0.600 x 0.029 m top (measured thickness) on legs, surface at 0.7277 m:
+         3.7 cm below the cart's top-shelf lip (measured 0.7317, 3.3 cm below the twin's lip)
+         Long side facing the robot's front, near edge at x = 0.03 m:
+          docked against the cart's top-tray front (x = 0.027 m) -->
     <body name="table" pos="0.3300 0 0">
-      <geom name="table_top" type="box" size="0.3000 0.7001 0.0159" pos="0 0 0.7159" material="wood"/>
-      <geom type="cylinder" size="0.02 0.350" pos="+0.2400 +0.6401 0.350" material="leg"/>
-      <geom type="cylinder" size="0.02 0.350" pos="+0.2400 -0.6401 0.350" material="leg"/>
-      <geom type="cylinder" size="0.02 0.350" pos="-0.2400 +0.6401 0.350" material="leg"/>
-      <geom type="cylinder" size="0.02 0.350" pos="-0.2400 -0.6401 0.350" material="leg"/>
+      <geom name="table_top" type="box" size="0.3000 0.7001 0.0145" pos="0 0 0.7132" material="wood"/>
+      <geom type="cylinder" size="0.02 0.3494" pos="+0.2400 +0.6401 0.3494" material="leg"/>
+      <geom type="cylinder" size="0.02 0.3494" pos="+0.2400 -0.6401 0.3494" material="leg"/>
+      <geom type="cylinder" size="0.02 0.3494" pos="-0.2400 +0.6401 0.3494" material="leg"/>
+      <geom type="cylinder" size="0.02 0.3494" pos="-0.2400 -0.6401 0.3494" material="leg"/>
     </body>
 
-    <!-- Place target for the hold-and-place task: a thin green pad, visual only (no contacts).
+    <!-- Place target for hold-and-place task: a thin green pad, visual only (no contacts)
+          0.6 mm thick so its top stays below the tray's 1 mm floor (equal heights showed the pad through the floor in the head camera)
           Moved per episode by scripts/hold_place_env.py -->
-    <geom name="place_target" type="box" size="0.04 0.225 0.0005" pos="0.18 0 0.7322" rgba="0.106 0.384 0.262 1"
+    <geom name="place_target" type="box" size="0.04 0.225 0.0003" pos="0.18 0 0.7280" rgba="0.106 0.384 0.262 1"
           contype="0" conaffinity="0"/>
 
     <!-- Hold-and-place object: real black tray, 34.3 x 9.5 x 5 cm overall including a 5 mm lip around top,
@@ -50,7 +53,7 @@
          Origin at the floor's underside, centred.
          Each gripper pinches top of one end wall: fixed fin inside, moving fin outside
          under lip -->
-    <body name="tray" pos="0.18 0 0.7317">
+    <body name="tray" pos="0.18 0 0.7277">
       <freejoint name="tray"/>
       <geom name="tray_floor" type="box" size="0.0415 0.1655 0.0005" pos="0 0 0.0005" density="1261.0" rgba="0.42 0.43 0.43 1"/>
       <geom name="tray_wall_front" type="box" size="0.0005 0.1665 0.025" pos="-0.042 0 0.025" density="1261.0" rgba="0.05 0.05 0.055 1"/>
@@ -68,7 +71,7 @@
        Written by `scripts/scripted_lift.py --write-ready` (by joint name; rerun after model or scene changes). -->
   <keyframe>
     <key name="ready"
-         qpos="0 0 0 1 0 0 0 0 0 0 0 -0.148 1.944 2.08 0.925 -1.441 1.3 0 0 0 0.148 1.944 2.08 0.925 1.441 1.3 0 0 0 0.18 0 0.7317 1 0 0 0"
-         ctrl="-0.148 1.944 2.08 0.925 -1.441 1.3 0.148 1.944 2.08 0.925 1.441 1.3 0 0 0 0"/>
+         qpos="0 0 0 1 0 0 0 0 0 0 0 -0.138 2.225 2.345 0.939 -1.451 1.3 0 0 0 0.133 2.15 2.259 0.949 1.453 1.3 0 0 0 0.18 0 0.7277 1 0 0 0"
+         ctrl="-0.138 2.225 2.345 0.939 -1.451 1.3 0.133 2.15 2.259 0.949 1.453 1.3 0 0 0 0"/>
   </keyframe>
 </mujoco>

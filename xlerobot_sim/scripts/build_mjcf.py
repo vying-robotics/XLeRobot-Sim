@@ -26,8 +26,6 @@ import xacro
 PKG = Path(__file__).resolve().parents[1]
 XACRO_FILE = PKG.parent / "xlerobot_description" / "urdf" / "xlerobot.urdf.xacro"
 DESCRIPTION_MESHES = PKG.parent / "xlerobot_description" / "meshes"
-sys.path.insert(0, str(PKG.parent / "xlerobot_description" / "scripts"))
-from soft_gripper_meshes import load_stl, moving_fin_chain  # noqa: E402
 OUT_FILE = PKG / "mjcf" / "xlerobot.xml"
 # Relative to mjcf/: the package's meshes link points to xlerobot_description's meshes, in the source tree and
 # when installed
@@ -238,31 +236,83 @@ def main() -> None:
 
 
 # Fin Ray moving finger (XLeRobot soft gripper). 
-#   A rigid finger only touches a box's top edge and wedges it down;
-#   real TPU finger curls around the box.
-# Twin: the finger is FIN_SEGMENTS pieces (soft_gripper_meshes.py) on hinges along its contact face.
-#   The base hinge yields away from the object against a spring; the outer hinges curl toward it,
-#   coupled to the base (angle = -FIN_CURL * base angle): the Fin Ray effect.
-# Tuned on the scripted lift of the real box (42.6 x 6 x 6 cm):
-#   stable for curl 0.6-0.85 and stiffness 0.25-0.4 (creep 0.05-0.2 cm, tilt < 3 deg);
+#   A rigid finger only touches a box's top edge and wedges it down,
+#   real TPU finger curls around the box
+# Twin: moving finger (soft_fin_finger.stl as the URDF places it on the moving jaw)
+#   is cut into FIN_SEGMENTS piece on hinges along its contact face
+#   (segment meshes are built here and embedded in the MJCF)
+#   The base hinge yields away from the object against a spring,
+#       outer hinges curl toward it, coupled to the base (angle = -FIN_CURL * base angle):
+#       the Fin Ray effect
+# Tuned on scripted lift of the real box (42.6 x 6 x 6 cm):
+#   stable for curl 0.6-0.85 and stiffness 0.25-0.4 (creep 0.05-0.2 cm, tilt < 3 deg),
 #   a plain sprung chain or a single hinge lets the box go
 FIN_BASE_STIFFNESS = 0.4   # N*m/rad
 FIN_BASE_RANGE = 1.6       # rad, how far the base hinge can yield
 FIN_PRELOAD = 0.1          # rad, spring pre-bend against the stop so the finger rests straight
 FIN_CURL = 0.7
 FIN_SEGMENT_MASS = 0.004   # kg (TPU finger ~12 g)
+FIN_SEGMENTS = 3
+FINGER_MESH = "soft_fin_finger"
+
+
+def load_stl(path: Path) -> np.ndarray:
+    """Triangles (n, 3, 3) of a binary or ASCII STL."""
+    data = path.read_bytes()
+    if data[:5] == b"solid" and b"facet" in data[:400]:
+        v = [list(map(float, l.split()[1:4])) for l in data.decode(errors="ignore").splitlines() if l.strip().startswith("vertex")]
+        return np.array(v).reshape(-1, 3, 3)
+    n = int.from_bytes(data[80:84], "little")
+    rec = np.dtype([("n", "<3f4"), ("v", "<9f4"), ("a", "<u2")])
+    return np.frombuffer(data[84:84 + n * 50], dtype=rec)["v"].reshape(-1, 3, 3).astype(float)
+
+
+def moving_fin_chain(tri: np.ndarray, n: int = FIN_SEGMENTS) -> tuple[list[tuple[np.ndarray, np.ndarray]], float]:
+    """Cut moving finger (Moving_Jaw frame) into n pieces along its length
+
+    Returns [(triangles, pivot)] from base to tip,
+        where pivot is the piece's base end on the flat contact face (z = 0),
+        and hinge axis sign (along the jaw's z) for which a positive angle bends the piece away from a grasped object
+    """
+    v = tri.reshape(-1, 3)
+    r = np.linalg.norm(v[:, :2], axis=1)                                   # distance from the jaw hinge
+    base, tip = v[r < r.min() + 0.004].mean(0), v[r > r.max() - 0.003].mean(0)
+    u = (tip - base)[:2]
+    length = float(np.linalg.norm(u))
+    u /= length
+    perp = np.array([-u[1], u[0]])                                         # z x u
+    w = (v[:, :2] - base[:2]) @ perp
+    s = (v[:, :2] - base[:2]) @ u
+    face_sign = 1.0 if w[s > length - 0.004].mean() > w.mean() else -1.0  # the thin tip lies on the flat contact face
+    w_face = w.max() if face_sign > 0 else w.min()
+    sc = (tri.mean(1)[:, :2] - base[:2]) @ u
+    cuts = np.linspace(0.0, length, n + 1)
+    pieces = []
+    for k in range(n):
+        lo = -np.inf if k == 0 else cuts[k]
+        hi = np.inf if k == n - 1 else cuts[k + 1]
+        pivot = np.r_[base[:2] + cuts[k] * u + w_face * perp, 0.0]
+        pieces.append((tri[(sc >= lo) & (sc < hi)], pivot))
+    return pieces, face_sign
 
 
 def add_fin_ray_chain(spec: mujoco.MjSpec) -> None:
     """Replace each moving finger's rigid geoms by the sprung, coupled segment chain."""
-    pieces, axis_sign = moving_fin_chain(load_stl(DESCRIPTION_MESHES / "Fin_Ray_moving.stl"))
-    for k in range(len(pieces)):
-        spec.add_mesh(name=f"Fin_Ray_moving_seg{k}", file=f"Fin_Ray_moving_seg{k}.stl")
+    finger = load_stl(DESCRIPTION_MESHES / f"{FINGER_MESH}.stl")
+    pieces = None
     for jaw in ("Moving_Jaw", "Moving_Jaw_2"):
         body = spec.body(jaw)
-        rigid = [g for g in body.geoms if g.meshname == "Fin_Ray_moving"]
+        rigid = [g for g in body.geoms if g.meshname == FINGER_MESH]
         if len(rigid) != 2:
-            raise RuntimeError(f"{jaw}: expected the Fin_Ray_moving visual + collision geoms, found {len(rigid)}")
+            raise RuntimeError(f"{jaw}: expected the {FINGER_MESH} visual + collision geoms, found {len(rigid)}")
+        if pieces is None:  # finger in the jaw frame, as the URDF origin places it (same on both arms)
+            rot = np.zeros(9); mujoco.mju_quat2Mat(rot, np.asarray(rigid[0].quat, dtype=float))
+            placed = finger @ rot.reshape(3, 3).T + np.asarray(rigid[0].pos, dtype=float)
+            pieces, axis_sign = moving_fin_chain(placed)
+            for k, (t, _) in enumerate(pieces):
+                mesh = spec.add_mesh(name=f"Fin_Ray_moving_seg{k}")
+                mesh.uservert = t.reshape(-1).tolist()
+                mesh.userface = list(range(t.shape[0] * 3))
         parent, prev = body, np.zeros(3)
         for k, (_, pivot) in enumerate(pieces):
             seg = parent.add_body(name=f"{jaw}_fin{k}", pos=pivot - prev, mass=FIN_SEGMENT_MASS,
