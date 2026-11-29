@@ -1,6 +1,6 @@
 # xlerobot_sim
 
-MuJoCo twin of the 2-wheel XLeRobot, generated from `xlerobot_description`'s URDF. The front is the wheel side, with the arms facing out over the wheels. The scene docks the robot at a work table with a box for the two-handed hold-and-place task. It runs standalone in Python, or under ROS 2 through `ros2_control` (`mujoco_ros2_control`)
+MuJoCo twin of 2-wheel XLeRobot, generated from `xlerobot_description`'s URDF. Front is the wheel side, with arms facing out over the wheels. The scene docks robot at a work table with a tray for the two-handed hold-and-place task. Runs standalone in Python, or under ROS 2 through `ros2_control` (`mujoco_ros2_control`)
 
 ## Run
 
@@ -73,7 +73,7 @@ ros2 launch xlerobot_bringup joy_teleop.launch.py use_driver:=false
 
 ## Sim data pipeline (LeRobot)
 
-Scripted demos → LeRobot dataset → policy training → evaluation in the twin, for the two-handed hold-and-place task: the box and a green target pad are placed at random, and the box has to end up on the pad, upright and released. In the `lerobot` conda env:
+Scripted demos -> LeRobot dataset -> policy training -> evaluation in twin, for the two-handed hold-and-place task: Green pad is placed near its real spot and tray starts just beyond it (near edge 0-2 cm past pad's far edge) or 5-7 cm beside it, and tray has to end up on the pad, upright and released. Each gripper pinches middle of one end wall, and after releasing fixed fins step 1.5 cm inward before retracting. In `lerobot` conda env:
 
 ```bash
 cd src/xlerobot_sim
@@ -95,7 +95,7 @@ Arguments:
 | File | Contents |
 | --- | --- |
 | `mjcf/xlerobot.xml` | Robot model. **Generated; don't edit.** |
-| `mjcf/scene.xml` | Floor, work table (1.40 × 0.60 m top, surface at 0.732 m, near edge at x = 0.03 m against the cart's top-tray front), real box (42.6 × 6 × 6 cm at x = 0.20 m), green pad (8 × 45 cm), `ready` keyframe |
+| `mjcf/scene.xml` | Floor, work table (1.40 × 0.60 m top, surface at 0.732 m, near edge at x = 0.03 m against cart's top shelf front), real black tray (34.3 × 9.5 × 5 cm with 5 mm lip, 1 mm walls, grey floor, mass a placeholder until weighed), green pad (8 × 45 cm, near edge 11 cm from table edge, center x = 0.18 m), `ready` keyframe |
 | `scripts/build_mjcf.py` | URDF (xacro) → `mjcf/xlerobot.xml`. Rerun after any URDF change; `--check` reports whether the file is out of date |
 | `scripts/hold_place_env.py` | Hold-and-place task: random layouts, LeRobot-unit observations and actions, success check |
 | `scripts/record_scripted.py` | Scripted demos → LeRobot dataset |

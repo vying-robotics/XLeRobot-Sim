@@ -22,7 +22,7 @@ BRIDGE_CONFIG = PKG / "config" / "twin_bridge.yaml"
 FPS = 30
 CAMERAS = ("head", "left_wrist", "right_wrist")
 WIDTH, HEIGHT = 640, 480
-TASK = "Lift the box with both hands and place it on the green pad"
+TASK = "Lift tray with both hands and place it on the green pad"
 ROBOT_TYPE = "xlerobot_2wheels"
 
 MOTORS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")
@@ -31,11 +31,35 @@ TWIN_JOINTS = [f"{u}_{c}" for c in ("L", "R") for u in URDF_JOINTS]       # arms
 ARM_KEYS = [f"{side}_arm_{m}.pos" for side in ("left", "right") for m in MOTORS]
 BASE_KEYS = ["x.vel", "theta.vel"]
 
-# Episode randomization (m, rad): box center and yaw; target pad offset from box
-BOX_X, BOX_Y, BOX_YAW = (0.18, 0.22), (-0.03, 0.03), (-0.12, 0.12)
-TARGET_DY, TARGET_DX, TARGET_Y_LIMIT = (0.05, 0.08), (-0.02, 0.02), 0.08
-# Success: box on the pad (center within this distance), upright, resting on table, both grippers open
+# Episode layout (m, rad). Real table:
+#   near edge at x = TABLE_EDGE_X,
+#   pad's near edge PAD_NEAR_EDGE from it (pad 8 cm deep -> center x 0.18)
+# The resting grippers' tips sit 8.25 cm from table edge, 5 cm up (tray lip height),
+#   and head-camera tower base takes first 2.5 cm,
+#   so tray never starts on the robot side of the pad:
+#       it starts either BEYOND the pad (carried toward the robot) or
+#       BESIDE it (carried sideways),
+#       in equal shares, so direction varies and policy has to look where pad is
+TABLE_EDGE_X, PAD_NEAR_EDGE, PAD_HALF_X = 0.03, 0.11, 0.04
+PAD_X = TABLE_EDGE_X + PAD_NEAR_EDGE + PAD_HALF_X
+PAD_JITTER_X, PAD_JITTER_Y = 0.01, 0.02      # pad centre +- (placed by hand)
+START_BEYOND_FRACTION = 0.5
+BEYOND_DX, SIDE_DY = (0.09, 0.11), (0.05, 0.07)  # tray starts offset from pad center;
+                                                 #   beyond: tray fully off pad,
+                                                 #   near edge 0-2 cm past pad's far edge (reach limit ~x 0.30)
+TRAY_JITTER, TRAY_YAW = 0.015, (-0.12, 0.12)     # tray start +- across carry direction, yaw
+TRAY_HALF_X = 0.0475                             # tray half depth including lip
+TRAY_MIN_NEAR_EDGE = 0.0925                      # tray's near edge >= this from table edge: 1 cm past resting tips
+# Success: tray on pad (center within this distance), upright, resting on table, both grippers open
 SUCCESS_DIST, SUCCESS_TILT_DEG, SUCCESS_JAW_OPEN = 0.025, 10.0, 0.4
+# Episodes start from real robot's rest pose:
+#   arms folded, fingertips ~5 cm above the table,
+#   and 8.25 cm in from its edge (measured, see notes/sim.md),
+#   grippers nearly closed (0.75 cm)
+# Mapped through twin_bridge.yaml like every action,
+#   shoulder lift reads ~3 deg past twin's joint limit -> clamped
+REST_POSE = (-5.4, -104.4, 96.5, 72.6, -2.4, 2.7,
+             -3.8, -102.6, 96.9, 72.9, -0.3, 2.0)
 # Appearance randomization around the scene's colours (matched to real head camera):
 #   each surface's brightness x COLOR_GAIN plus a small per-channel tint,
 #   the overhead light tilted up to LIGHT_TILT_DEG in any direction,
@@ -46,7 +70,9 @@ RANDOMIZE_APPEARANCE = True
 COLOR_GAIN, COLOR_TINT = (0.75, 1.3), 0.04
 LIGHT_TILT_DEG, LIGHT_DIFFUSE = 20.0, (0.35, 0.9)  # > ~20 deg gives shadow-acne speckles on far table
 HEADLIGHT_DIFFUSE, HEADLIGHT_AMBIENT = (0.35, 0.8), (0.15, 0.45)
-BOX_WHITE_GEOMS = ("box_face_front", "box_face_back", "box_end_left", "box_end_right")
+TRAY_FLOOR_GEOM = "tray_floor"  # grey inside, walls and lip share one black shade
+TRAY_DARK_GEOMS = ("tray_wall_front", "tray_wall_back", "tray_end_L", "tray_end_R",
+                   "tray_lip_front", "tray_lip_back", "tray_lip_L", "tray_lip_R")
 
 
 def hw_features() -> tuple[dict, dict]:
@@ -104,59 +130,65 @@ class HoldPlaceEnv:
         self.qadr = np.array([self.m.jnt_qposadr[self.m.joint(j).id] for j in TWIN_JOINTS])
         self.act = np.array([self.m.actuator(j).id for j in TWIN_JOINTS])
 
-        self.box_qadr = self.m.jnt_qposadr[self.m.joint("box").id]
-        self.box_geom = self.m.geom("box").id
+        self.tray_qadr = self.m.jnt_qposadr[self.m.joint("tray").id]
+        self.tray_body = self.m.body("tray").id
+        self.floor_geom = self.m.geom(TRAY_FLOOR_GEOM).id
+        self.dark_geoms = [self.m.geom(n).id for n in TRAY_DARK_GEOMS]
         self.target_geom = self.m.geom("place_target").id
         self.ready = self.m.key("ready").id
+        lo, hi = self.m.jnt_range[[self.m.joint(j).id for j in TWIN_JOINTS]].T
+        self.rest = np.clip(self.map.to_twin(np.array(REST_POSE)), lo, hi)  # twin joint targets, TWIN_JOINTS order
 
         mujoco.mj_forward(self.m, self.d)
         table = self.m.geom("table_top")
         self.table_top = float(self.d.geom_xpos[table.id][2] + table.size[2])
-        self.box_half = self.m.geom_size[self.box_geom].copy()
         self.target = np.zeros(2)
 
         # Scene appearance defaults, randomized around in reset()
-        names = {self.m.geom(g).name for g in range(self.m.ngeom)}
-        self.white_geoms = [self.m.geom(n).id for n in BOX_WHITE_GEOMS if n in names]
         self.table_mat = self.m.material("wood").id
-        self.base_rgba = {g: self.m.geom_rgba[g].copy() for g in [self.box_geom, self.target_geom, *self.white_geoms]}
+        self.base_rgba = {g: self.m.geom_rgba[g].copy() for g in [self.floor_geom, self.target_geom, *self.dark_geoms]}
         self.base_table = self.m.mat_rgba[self.table_mat].copy()
         self.base_light = (self.m.light_dir.copy(), self.m.light_diffuse.copy())
         self.base_headlight = (self.m.vis.headlight.diffuse.copy(), self.m.vis.headlight.ambient.copy())
 
     # --- episode ---------------------------------------------------------------------------------------------------
     def reset(self, rng: np.random.Generator) -> dict:
-        """Ready pose, random box pose and place target. Returns the layout (box xy/yaw, target xy)."""
+        """Real rest pose, random tray pose and place target. Returns the layout (tray xy/yaw, target xy)."""
         mujoco.mj_resetDataKeyframe(self.m, self.d, self.ready)
-        x, y, yaw = rng.uniform(*BOX_X), rng.uniform(*BOX_Y), rng.uniform(*BOX_YAW)
-        side = rng.choice([-1.0, 1.0])
-        ty = float(np.clip(y + side * rng.uniform(*TARGET_DY), -TARGET_Y_LIMIT, TARGET_Y_LIMIT))
-        tx = x + rng.uniform(*TARGET_DX)
-        z = self.table_top + self.box_half[2]
+        self.d.qpos[self.qadr] = self.rest
+        self.d.ctrl[self.act] = self.rest
+        tx = PAD_X + rng.uniform(-PAD_JITTER_X, PAD_JITTER_X)
+        ty = rng.uniform(-PAD_JITTER_Y, PAD_JITTER_Y)
+        if rng.random() < START_BEYOND_FRACTION:
+            x, y = tx + rng.uniform(*BEYOND_DX), ty + rng.uniform(-TRAY_JITTER, TRAY_JITTER)
+        else:
+            x, y = tx + rng.uniform(-TRAY_JITTER, TRAY_JITTER), ty + rng.choice([-1.0, 1.0]) * rng.uniform(*SIDE_DY)
+        x = max(x, TABLE_EDGE_X + TRAY_MIN_NEAR_EDGE + TRAY_HALF_X)
+        yaw = rng.uniform(*TRAY_YAW)
+        z = self.table_top  # tray origin: floor underside
 
-        self.d.qpos[self.box_qadr:self.box_qadr + 7] = [x, y, z, math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
+        self.d.qpos[self.tray_qadr:self.tray_qadr + 7] = [x, y, z, math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
         self.target = np.array([tx, ty])
         self.m.geom_pos[self.target_geom][:2] = self.target
         if RANDOMIZE_APPEARANCE:
-            seed = hash((round(float(x), 9), round(float(y), 9), round(float(yaw), 9), round(float(tx), 9), round(ty, 9)))
+            seed = hash((round(float(x), 9), round(float(y), 9), round(float(yaw), 9), round(float(tx), 9), round(float(ty), 9)))
             self.randomize_appearance(np.random.default_rng(seed & 0xFFFFFFFF))
 
         mujoco.mj_forward(self.m, self.d)
         for _ in range(int(0.3 / self.m.opt.timestep)):  # settle
             mujoco.mj_step(self.m, self.d)
-        return {"box": (x, y, yaw), "target": (tx, ty)}
+        return {"tray": (x, y, yaw), "target": (tx, ty)}
 
     def randomize_appearance(self, rng: np.random.Generator) -> None:
         """Randomized colours and lighting around the scene's defaults"""
         def vary(rgba: np.ndarray) -> np.ndarray:
             rgb = rgba[:3] * rng.uniform(*COLOR_GAIN) * (1.0 + rng.normal(0.0, COLOR_TINT, 3))  # brightness, slight tint
             return np.r_[np.clip(rgb, 0.0, 1.0), rgba[3]]
-        self.m.geom_rgba[self.box_geom] = vary(self.base_rgba[self.box_geom])
+        self.m.geom_rgba[self.floor_geom] = vary(self.base_rgba[self.floor_geom])
         self.m.geom_rgba[self.target_geom] = vary(self.base_rgba[self.target_geom])
-        if self.white_geoms:  # the box's white faces share one shade
-            white = vary(self.base_rgba[self.white_geoms[0]])
-            for g in self.white_geoms:
-                self.m.geom_rgba[g] = white
+        dark = vary(self.base_rgba[self.dark_geoms[0]])  # walls and lip share one shade
+        for g in self.dark_geoms:
+            self.m.geom_rgba[g] = dark
         self.m.mat_rgba[self.table_mat] = vary(self.base_table)
         base_dir, base_diffuse = self.base_light
         for i in range(self.m.nlight):
@@ -206,14 +238,15 @@ class HoldPlaceEnv:
         return dict(zip(ARM_KEYS + BASE_KEYS, self.state().tolist())) | self.images()
 
     # --- task ----------------------------------------------------------------------------------------------------------
-    def box_pose(self) -> tuple[np.ndarray, np.ndarray]:
-        return self.d.geom_xpos[self.box_geom].copy(), self.d.geom_xmat[self.box_geom].reshape(3, 3).copy()
+    def tray_pose(self) -> tuple[np.ndarray, np.ndarray]:
+        """Tray origin (floor underside, centered) and rotation."""
+        return self.d.xpos[self.tray_body].copy(), self.d.xmat[self.tray_body].reshape(3, 3).copy()
 
     def success(self) -> tuple[bool, dict]:
-        pos, rot = self.box_pose()
+        pos, rot = self.tray_pose()
         dist = float(np.linalg.norm(pos[:2] - self.target))
         tilt = math.degrees(math.acos(min(1.0, float(rot[2, 2]))))
-        resting = abs(pos[2] - (self.table_top + self.box_half[2])) < 0.01
+        resting = abs(pos[2] - self.table_top) < 0.01
         jaws = self.d.qpos[self.qadr][[5, 11]]
 
         released = bool(np.all(jaws > SUCCESS_JAW_OPEN))

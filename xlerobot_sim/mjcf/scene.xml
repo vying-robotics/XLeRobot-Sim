@@ -1,4 +1,4 @@
-<!-- XLeRobot docked at a work table, with a box to hold and place with both hands.
+<!-- XLeRobot docked at a work table, with a tray to hold and place with both hands.
      Angles are in radians: the included xlerobot.xml (from the URDF) sets compiler angle="radian".
      Run: python -m mujoco.viewer --mjcf=scene.xml   (Control panel: a slider per actuator; Simulation > Key: ready) -->
 <mujoco model="xlerobot_scene">
@@ -42,32 +42,33 @@
 
     <!-- Place target for the hold-and-place task: a thin green pad, visual only (no contacts).
           Moved per episode by scripts/hold_place_env.py -->
-    <geom name="place_target" type="box" size="0.04 0.225 0.0005" pos="0.19 0.08 0.7322" rgba="0.106 0.384 0.262 1"
+    <geom name="place_target" type="box" size="0.04 0.225 0.0005" pos="0.18 0 0.7322" rgba="0.106 0.384 0.262 1"
           contype="0" conaffinity="0"/>
 
-    <!-- Hold-and-place object: real box, 42.6 x 6 x 6 cm, 65 g, dark gray top/bottom, white front/back and ends;
-          each gripper clamps the front and back faces near one end -->
-    <body name="box" pos="0.20 0 0.7617">
-      <freejoint name="box"/>
-      <geom name="box" type="box" size="0.03 0.213 0.03" mass="0.065" rgba="0.116 0.127 0.121 1"/>
-      <!-- The real box alternates gray and white long faces: top/bottom gray, front/back (facing the grippers) white, ends white.
-           Visual-only white skins on the front, back and end faces (no contacts, no mass) -->
-      <geom name="box_face_front" type="box" size="0.0005 0.213 0.03" pos="-0.0305 0 0" rgba="0.86 0.87 0.88 1"
-            contype="0" conaffinity="0" mass="0" group="1"/>
-      <geom name="box_face_back" type="box" size="0.0005 0.213 0.03" pos="0.0305 0 0" rgba="0.86 0.87 0.88 1"
-            contype="0" conaffinity="0" mass="0" group="1"/>
-      <geom name="box_end_left" type="box" size="0.03 0.0005 0.03" pos="0 0.2135 0" rgba="0.86 0.87 0.88 1"
-            contype="0" conaffinity="0" mass="0" group="1"/>
-      <geom name="box_end_right" type="box" size="0.03 0.0005 0.03" pos="0 -0.2135 0" rgba="0.86 0.87 0.88 1"
-            contype="0" conaffinity="0" mass="0" group="1"/>
+    <!-- Hold-and-place object: real black tray, 34.3 x 9.5 x 5 cm overall including a 5 mm lip around top,
+         1 mm walls (outer 33.3 x 8.5 cm), mass 92.5 g, grey floor inside, black walls and lip. Rounded corners modelled square.
+         Origin at the floor's underside, centred.
+         Each gripper pinches top of one end wall: fixed fin inside, moving fin outside
+         under lip -->
+    <body name="tray" pos="0.18 0 0.7317">
+      <freejoint name="tray"/>
+      <geom name="tray_floor" type="box" size="0.0415 0.1655 0.0005" pos="0 0 0.0005" density="1261.0" rgba="0.42 0.43 0.43 1"/>
+      <geom name="tray_wall_front" type="box" size="0.0005 0.1665 0.025" pos="-0.042 0 0.025" density="1261.0" rgba="0.05 0.05 0.055 1"/>
+      <geom name="tray_wall_back" type="box" size="0.0005 0.1665 0.025" pos="0.042 0 0.025" density="1261.0" rgba="0.05 0.05 0.055 1"/>
+      <geom name="tray_end_L" type="box" size="0.0415 0.0005 0.025" pos="0 0.166 0.025" density="1261.0" rgba="0.05 0.05 0.055 1"/>
+      <geom name="tray_end_R" type="box" size="0.0415 0.0005 0.025" pos="0 -0.166 0.025" density="1261.0" rgba="0.05 0.05 0.055 1"/>
+      <geom name="tray_lip_front" type="box" size="0.0025 0.1715 0.0005" pos="-0.045 0 0.0495" density="1261.0" rgba="0.05 0.05 0.055 1"/>
+      <geom name="tray_lip_back" type="box" size="0.0025 0.1715 0.0005" pos="0.045 0 0.0495" density="1261.0" rgba="0.05 0.05 0.055 1"/>
+      <geom name="tray_lip_L" type="box" size="0.0425 0.0025 0.0005" pos="0 0.169 0.0495" density="1261.0" rgba="0.05 0.05 0.055 1"/>
+      <geom name="tray_lip_R" type="box" size="0.0425 0.0025 0.0005" pos="0 -0.169 0.0495" density="1261.0" rgba="0.05 0.05 0.055 1"/>
     </body>
   </worldbody>
 
-  <!-- ready: jaws open, fixed fingertips 1.2 cm in front of the box's near face and 8 cm above the grasp height.
+  <!-- ready: jaws open, fixed fingertips 3 mm inside tray's end walls, fingers tilted 30 deg forward, 8 cm above grasp height
        Written by `scripts/scripted_lift.py --write-ready` (by joint name; rerun after model or scene changes). -->
   <keyframe>
     <key name="ready"
-         qpos="0 0 0 1 0 0 0 0 0 0 0 -0.262 1.269 1.239 1.6 0.262 1.3 0 0 0 0.262 1.269 1.239 1.6 -0.262 1.3 0 0 0 0.2 0 0.7617 1 0 0 0"
-         ctrl="-0.262 1.269 1.239 1.6 0.262 1.3 0.262 1.269 1.239 1.6 -0.262 1.3 0 0 0 0"/>
+         qpos="0 0 0 1 0 0 0 0 0 0 0 -0.148 1.944 2.08 0.925 -1.441 1.3 0 0 0 0.148 1.944 2.08 0.925 1.441 1.3 0 0 0 0.18 0 0.7317 1 0 0 0"
+         ctrl="-0.148 1.944 2.08 0.925 -1.441 1.3 0.148 1.944 2.08 0.925 1.441 1.3 0 0 0 0"/>
   </keyframe>
 </mujoco>

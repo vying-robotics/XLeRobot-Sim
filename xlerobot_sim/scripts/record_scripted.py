@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Record scripted two-handed hold-and-place demos in the MuJoCo twin as a LeRobot dataset
 
-Each episode places the box and a green target pad at random,
-    then the script grasps both ends of the box, lifts it, carries it onto the pad,
+Each episode places the tray and a green target pad at random,
+    then the script pinches both end walls of the tray, lifts it, carries it onto the pad,
     sets it down and releases it. 
 
 Only episodes that succeed are saved.
@@ -14,7 +14,6 @@ The dataset has the real robot's features (hold_place_env.py),
 """
 
 import argparse
-import math
 import os
 import shutil
 import sys
@@ -27,57 +26,49 @@ import numpy as np
 
 import hold_place_env as env_mod
 from hold_place_env import FPS, TASK, HoldPlaceEnv
-from scripted_lift import JAW_CLOSED, JAW_OPEN, LIFT, TIP_ABOVE_TABLE, TIP_END_INSET, TIP_FRONT_GAP, TwinArms
+from scripted_lift import CLEAR_GAP, JAW_CLOSED, JAW_OPEN, LIFT, TIP_ABOVE_TABLE, TIP_WALL_GAP, TwinArms, tray_grasp
 
 # Phase durations (s), each scaled by a random factor per episode
-PHASES = (("above", 1.0), ("lower", 1.2),
+PHASES = (("above", 2.0), ("lower", 1.2),  # above: unfold from the rest pose to over the end walls
           ("close", 0.8), ("lift", 1.2),
           ("carry", 1.6), ("place", 1.2),
-          ("release", 1.0), ("retract", 1.0))
+          ("release", 1.0), ("clear", 0.6), ("retract", 1.0))
 DURATION_JITTER = 0.15
 FINAL_HOLD = 2.0  # s hold still at the end (jaws open, arms retracted), so policy learns to stop instead of re-grasping
 
 
 class ScriptedHoldPlace:
-    """Plans an episode's joint-space waypoints from the box and target layout"""
+    """Plans an episode's joint-space waypoints from tray and target layout"""
 
     def __init__(self, env: HoldPlaceEnv):
         self.env = env
         self.arms = TwinArms(env.m)
 
-    def tip_targets(self, center: np.ndarray, yaw: float, z: float) -> dict[str, np.ndarray]:
-        hx, hy, _ = self.env.box_half
-        rot = np.array([[math.cos(yaw), -math.sin(yaw)], [math.sin(yaw), math.cos(yaw)]])
-        out = {}
-        for chain, side in (("L", 1.0), ("R", -1.0)):
-            xy = center + rot @ np.array([-(hx + TIP_FRONT_GAP), side * (hy - TIP_END_INSET)])
-            out[chain] = np.array([xy[0], xy[1], z])
-        return out
-
     def plan(self, layout: dict, rng: np.random.Generator) -> list[tuple[str, np.ndarray, float]] | None:
         """[(phase, 12 twin joint targets, duration)], or None if a waypoint is out of reach."""
-        bx, by, yaw = layout["box"]
-        box, target = np.array([bx, by]), np.array(layout["target"])
+        tx_, ty_, yaw = layout["tray"]
+        tray, target = np.array([tx_, ty_]), np.array(layout["target"])
 
         low = self.env.table_top + TIP_ABOVE_TABLE
         high = low + LIFT
 
-        open_dir = np.array([math.cos(yaw), math.sin(yaw), 0.0])
-        where = {"above": (box, high, JAW_OPEN), "lower": (box, low, JAW_OPEN),
-                 "close": (box, low, JAW_CLOSED), "lift": (box, high, JAW_CLOSED),
+        where = {"above": (tray, high, JAW_OPEN), "lower": (tray, low, JAW_OPEN),
+                 "close": (tray, low, JAW_CLOSED), "lift": (tray, high, JAW_CLOSED),
                  "carry": (target, high, JAW_CLOSED), "place": (target, low, JAW_CLOSED),
-                 "release": (target, low, JAW_OPEN), "retract": (target, high, JAW_OPEN)}
+                 "release": (target, low, JAW_OPEN), "clear": (target, low, JAW_OPEN), "retract": (target, high, JAW_OPEN)}
 
         self.arms.ik.qpos[:] = self.env.d.qpos
         q = {c: self.env.d.ctrl[self.arms.acts[c][:5]].copy() for c in "LR"}
         plan = []
         for name, duration in PHASES:
             center, z, jaw = where[name]
-            targets = self.tip_targets(center, yaw, z)
+            gap = CLEAR_GAP if name in ("clear", "retract") else TIP_WALL_GAP
+            grasp = tray_grasp(self.env.m, center, yaw, z, gap)  # tray keeps yaw while carried
             twin = np.zeros(12)
 
             for k, chain in enumerate("LR"):
-                q[chain], err = self.arms.solve(chain, targets[chain], q[chain], open_dir=open_dir)
+                tip, open_dir, finger_dir = grasp[chain]
+                q[chain], err = self.arms.solve(chain, tip, q[chain], open_dir=open_dir, finger_dir=finger_dir)
                 if err > 0.005:
                     return None
                 twin[6 * k:6 * k + 5], twin[6 * k + 5] = q[chain], jaw
@@ -173,7 +164,7 @@ def main() -> None:
             dataset.clear_episode_buffer()
 
         print(f"episode {saved}/{args.episodes} ({'saved' if ok else 'discarded'}): {frames} frames, "
-              f"box {info['dist'] * 100:.1f} cm from target, tilt {info['tilt']:.1f} deg  [{time.time() - t0:.0f} s]")
+              f"tray {info['dist'] * 100:.1f} cm from target, tilt {info['tilt']:.1f} deg  [{time.time() - t0:.0f} s]")
 
     dataset.finalize()
     print(f"saved {saved} episodes ({tried} tried) to {root}")

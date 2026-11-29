@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Scripted two-handed hold-and-place in the MuJoCo twin.
+"""Scripted two-handed hold-and-place in the MuJoCo twin
 
-Physics check for the model (can both grippers hold, lift and set down the box?)
-    and a starting point for scripted demonstrations.
+Physics check for model (can both grippers hold, lift and set down tray?)
+    and starting point for scripted demonstrations
 
-Runs headless and prints the box height per phase, or live in the viewer:
+Runs headless and prints tray height per phase, or live in viewer:
     python scripts/scripted_lift.py
     python scripts/scripted_lift.py --view
     python scripts/scripted_lift.py --write-ready   # re-solve scene's `ready` keyframe (after model changes)
 """
 
 import argparse
+import math
 import re
 import time
 from pathlib import Path
@@ -24,15 +25,22 @@ ARM_JOINTS = ("Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll")
 # URDF chain -> (fixed-jaw body, side): chain _L is on the robot's left (+y), _R on its right (-y)
 CHAINS = {"L": ("Fixed_Jaw", 1.0), "R": ("Fixed_Jaw_2", -1.0)}
 FIXED_TIP = np.array([0.0108, -0.1064, 0.0])  # fixed fingertip in the Fixed_Jaw frame (from the jaw mesh)
-FINGER_DIR = np.array([0.0, 0.0, -1.0])       # fingers straight down
-OPEN_DIR = np.array([1.0, 0.0, 0.0])          # the moving finger opens toward the box's far face (+x)
+FINGER_DIR = np.array([0.0, 0.0, -1.0])       # IK default: fingers straight down
+OPEN_DIR = np.array([1.0, 0.0, 0.0])          # IK default: moving finger opens toward +x
 JAW_OPEN, JAW_CLOSED = 1.3, -0.37             # rad -0.37 is joint limit (fully closed),
-                                              # Open wide enough for the fins to clear box width of 6 cm box
+                                              # open: the moving fin clears the tray's 5 mm lip on the way down
 
-# Grasp geometry relative to box (m): fixed fingertip in front of the near face, inset from the end
-TIP_FRONT_GAP = 0.012
-TIP_END_INSET = 0.016
-TIP_ABOVE_TABLE = 0.011
+# Tray grasp: each gripper pinches middle of one end wall, 
+#   fixed fin inside tray TIP_WALL_GAP from the wall's inner face, 
+#   moving fin opening outward (along tray) so it closes under the lip.
+# Fingers tilt FINGER_TILT_DEG forward (away from robot) in the end wall's plane, so the pinch is unchanged:
+#   with vertical fingers arms reach only 4.5-7.5 cm of fingertip height at the pad's distance (x 0.20-0.22 m),
+#   30 deg reaches 15 cm+ from x 0.16 to 0.25 m.
+TIP_WALL_GAP = 0.003
+CLEAR_GAP = 0.015         # after releasing, fixed fins step this far inside the walls before retracting: otherwise
+                          #   they still press outward on both end walls and lift the tray by friction
+TIP_ABOVE_TABLE = 0.025   # fingertips ~2.4 cm above the tray floor, pinching the top 2.5 cm of the 5 cm wall
+FINGER_TILT_DEG = 30.0
 LIFT = 0.08
 
 
@@ -52,8 +60,8 @@ class TwinArms:
         return data.xpos[b] + data.xmat[b].reshape(3, 3) @ FIXED_TIP
 
     def solve(self, chain: str, target: np.ndarray, q: np.ndarray, iters: int = 200,
-              open_dir: np.ndarray = OPEN_DIR) -> tuple[np.ndarray, float]:
-        """Joint angles that put the fixed fingertip at target, fingers down, jaw opening toward open_dir."""
+              open_dir: np.ndarray = OPEN_DIR, finger_dir: np.ndarray = FINGER_DIR) -> tuple[np.ndarray, float]:
+        """Joint angles that put fixed fingertip at target, fingers along finger_dir, jaw opening toward open_dir"""
         lo, hi = self.m.jnt_range[self.joints[chain]].T
         b = self.bodies[chain]
 
@@ -63,7 +71,7 @@ class TwinArms:
             rot = self.ik.xmat[b].reshape(3, 3)
             finger, hinge = -rot[:, 1], rot[:, 2]
             return np.concatenate([10 * (self.fixed_tip(self.ik, chain) - target),
-                                   0.5 * (finger - FINGER_DIR), 0.5 * (-np.cross(hinge, finger) - open_dir)])
+                                   0.5 * (finger - finger_dir), 0.5 * (-np.cross(hinge, finger) - open_dir)])
 
         for _ in range(iters):
             r = residual(q)
@@ -73,14 +81,32 @@ class TwinArms:
         return q, float(np.linalg.norm(residual(q)[:3]) / 10)
 
 
-def grasp_geometry(m: mujoco.MjModel, d: mujoco.MjData) -> tuple[float, float, float, float]:
-    """Fixed-fingertip x, the box half-length, and the low / lifted fingertip heights."""
-    box = m.geom("box")
+def table_top(m: mujoco.MjModel, d: mujoco.MjData) -> float:
     table = m.geom("table_top")
-    top = d.geom_xpos[table.id][2] + table.size[2]
-    x = d.geom_xpos[box.id][0] - box.size[0] - TIP_FRONT_GAP
-    low = top + TIP_ABOVE_TABLE
-    return x, float(box.size[1]), low, low + LIFT
+    return float(d.geom_xpos[table.id][2] + table.size[2])
+
+
+def tray_grasp(m: mujoco.MjModel, center: np.ndarray, yaw: float, z: float,
+               gap: float = TIP_WALL_GAP) -> dict[str, tuple]:
+    """Per chain: (fixed-fingertip target gap inside the end wall, open_dir, finger_dir) for tray at center (xy), yaw"""
+    end = m.geom("tray_end_L").id
+    inner = float(m.geom_pos[end][1] - m.geom_size[end][1])  # end wall's inner face, from tray center
+    c, s = math.cos(yaw), math.sin(yaw)
+    rot = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    tilt = math.radians(FINGER_TILT_DEG)
+    finger = rot @ np.array([math.sin(tilt), 0.0, -math.cos(tilt)])
+    out = {}
+    for chain, (_, side) in CHAINS.items():
+        xy = np.asarray(center[:2]) + (rot @ np.array([0.0, side * (inner - gap), 0.0]))[:2]
+        out[chain] = (np.array([xy[0], xy[1], z]), rot @ np.array([0.0, side, 0.0]), finger)
+    return out
+
+
+def tray_center(m: mujoco.MjModel, d: mujoco.MjData) -> tuple[np.ndarray, float]:
+    """Tray centre (xy) and yaw."""
+    b = m.body("tray").id
+    rot = d.xmat[b].reshape(3, 3)
+    return d.xpos[b][:2].copy(), math.atan2(rot[1, 0], rot[0, 0])
 
 
 def write_ready_keyframe(seed: int = 0) -> None:
@@ -93,16 +119,17 @@ def write_ready_keyframe(seed: int = 0) -> None:
     mujoco.mj_forward(m, d)
     arms = TwinArms(m)
     arms.ik.qpos[:] = d.qpos
-    x, half_len, _, high = grasp_geometry(m, d)
+    center, yaw = tray_center(m, d)
+    grasp = tray_grasp(m, center, yaw, table_top(m, d) + TIP_ABOVE_TABLE + LIFT)
     rng = np.random.default_rng(seed)
     qpos, ctrl = m.qpos0.copy(), np.zeros(m.nu)
-    for c, (_, side) in CHAINS.items():
+    for c in CHAINS:
         lo, hi = m.jnt_range[arms.joints[c]].T
-        target = np.array([x, side * (half_len - TIP_END_INSET), high])
-        sols = [arms.solve(c, target, rng.uniform(lo, hi)) for _ in range(30)]
+        target, open_dir, finger_dir = grasp[c]
+        sols = [arms.solve(c, target, rng.uniform(lo, hi), open_dir=open_dir, finger_dir=finger_dir) for _ in range(30)]
         good = [s for s in sols if s[1] < 0.002]
         if not good:
-            raise RuntimeError(f"no IK solution for chain {c}; move the box closer")
+            raise RuntimeError(f"no IK solution for chain {c}; move the tray closer")
         q = min(good, key=lambda s: abs(s[0][0]) + abs(s[0][4]))[0]  # pan and roll nearest the middle
         qpos[arms.qadr[c]] = np.round(q, 3)
         qpos[m.jnt_qposadr[m.joint(f"Jaw_{c}").id]] = JAW_OPEN
@@ -117,7 +144,7 @@ def write_ready_keyframe(seed: int = 0) -> None:
 
 
 def run(view: bool = False, verbose: bool = True) -> dict[str, float]:
-    """Run the script; returns the box height (m) at the end of each phase."""
+    """Run script; returns tray height (m) at the end of each phase"""
     m = mujoco.MjModel.from_xml_path(str(SCENE))
     d = mujoco.MjData(m)
     mujoco.mj_resetDataKeyframe(m, d, m.key("ready").id)
@@ -126,16 +153,20 @@ def run(view: bool = False, verbose: bool = True) -> dict[str, float]:
     arms.ik.qpos[:] = d.qpos
     q = {c: d.ctrl[arms.acts[c][:5]].copy() for c in CHAINS}
 
-    box = m.geom("box")
-    box_z0 = float(d.geom_xpos[box.id][2])
-    x, hy, low, high = grasp_geometry(m, d)
+    tray = m.body("tray").id
+    tray_z0 = float(d.xpos[tray][2])
+    center, yaw = tray_center(m, d)
+    low = table_top(m, d) + TIP_ABOVE_TABLE
+    high = low + LIFT
 
     viewer = mujoco.viewer.launch_passive(m, d) if view else None
 
-    def move(z: float, jaw: float, secs: float) -> float:
+    def move(z: float, jaw: float, secs: float, gap: float) -> float:
         targets = {}
-        for c, (_, side) in CHAINS.items():
-            targets[c], err = arms.solve(c, np.array([x, side * (hy - TIP_END_INSET), z]), q[c])
+        grasp = tray_grasp(m, center, yaw, z, gap)
+        for c in CHAINS:
+            target, open_dir, finger_dir = grasp[c]
+            targets[c], err = arms.solve(c, target, q[c], open_dir=open_dir, finger_dir=finger_dir)
             if err > 0.02:
                 raise RuntimeError(f"IK for chain {c} misses its target by {err * 1000:.0f} mm")
         start = {c: d.ctrl[arms.acts[c]].copy() for c in CHAINS}
@@ -151,17 +182,19 @@ def run(view: bool = False, verbose: bool = True) -> dict[str, float]:
                 viewer.sync()
                 time.sleep(m.opt.timestep)
         q.update(targets)
-        return float(d.geom_xpos[box.id][2])
+        return float(d.xpos[tray][2])
 
-    phases = {"start": box_z0}
-    for name, z, jaw, secs in (("above", high, JAW_OPEN, 1.0), ("lower", low, JAW_OPEN, 1.5),
-                               ("close", low, JAW_CLOSED, 1.0), ("lift", high, JAW_CLOSED, 2.0),
-                               ("hold", high, JAW_CLOSED, 2.0), ("set_down", low, JAW_CLOSED, 2.0),
-                               ("release", low, JAW_OPEN, 1.0), ("retract", high, JAW_OPEN, 1.0)):
-        phases[name] = move(z, jaw, secs)
+    phases = {"start": tray_z0}
+    g, c = TIP_WALL_GAP, CLEAR_GAP
+    for name, z, jaw, secs, gap in (("above", high, JAW_OPEN, 1.0, g), ("lower", low, JAW_OPEN, 1.5, g),
+                                    ("close", low, JAW_CLOSED, 1.0, g), ("lift", high, JAW_CLOSED, 2.0, g),
+                                    ("hold", high, JAW_CLOSED, 2.0, g), ("set_down", low, JAW_CLOSED, 2.0, g),
+                                    ("release", low, JAW_OPEN, 1.0, g), ("clear", low, JAW_OPEN, 0.6, c),
+                                    ("retract", high, JAW_OPEN, 1.0, c)):
+        phases[name] = move(z, jaw, secs, gap)
         if verbose:
             jaws = [d.qpos[m.jnt_qposadr[m.joint(f"Jaw_{c}").id]] for c in CHAINS]
-            print(f"{name:9s} box z {phases[name]:.3f} m ({(phases[name] - phases['start']) * 100:+.1f} cm)"
+            print(f"{name:9s} tray z {phases[name]:.3f} m ({(phases[name] - phases['start']) * 100:+.1f} cm)"
                   f"   jaws {jaws[0]:+.2f} {jaws[1]:+.2f} rad")
     if viewer is not None:
         viewer.close()

@@ -93,7 +93,7 @@ def main() -> None:
     parser.add_argument("--policy", required=True, help="checkpoint's pretrained_model folder")
     parser.add_argument("--episodes", type=int, default=20)
     parser.add_argument("--seed", type=int, default=1000, help="layout seed (recording uses 0)")
-    parser.add_argument("--seconds", type=float, default=14.0, help="episode length (demos take ~11 s)")
+    parser.add_argument("--seconds", type=float, default=16.0, help="episode length")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--view", action="store_true", help="watch in the MuJoCo viewer")
     parser.add_argument("--video", type=Path, default=None, help="folder for an MP4 per episode")
@@ -147,7 +147,7 @@ def main() -> None:
         results.append(ok)
         if video is not None:
             video.close(f"ep{ep:02d}_{'success' if ok else 'fail'}.mp4")
-        print(f"episode {ep}: {'success' if ok else 'fail   '}  box {info['dist'] * 100:4.1f} cm from target, "
+        print(f"episode {ep}: {'success' if ok else 'fail   '}  tray {info['dist'] * 100:4.1f} cm from target, "
               f"tilt {info['tilt']:4.1f} deg, resting {info['resting']}, released {info['released']}  "
               f"[{time.time() - t0:.0f} s]")
     print(f"success rate: {sum(results)}/{len(results)} = {100 * sum(results) / len(results):.0f}%")
