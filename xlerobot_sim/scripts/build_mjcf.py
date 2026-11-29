@@ -26,6 +26,7 @@ import xacro
 PKG = Path(__file__).resolve().parents[1]
 XACRO_FILE = PKG.parent / "xlerobot_description" / "urdf" / "xlerobot.urdf.xacro"
 DESCRIPTION_MESHES = PKG.parent / "xlerobot_description" / "meshes"
+CALIBRATION = PKG.parents[1] / "hardware" / "calibration" / "cameras"
 OUT_FILE = PKG / "mjcf" / "xlerobot.xml"
 # Relative to mjcf/: the package's meshes link points to xlerobot_description's meshes, in the source tree and
 # when installed
@@ -198,10 +199,11 @@ def _build() -> tuple[str, str]:
 
     # Cameras. MuJoCo cameras look along -z with +y up
     # 3 cm forward of head_camera_link: the lens sits at the front of the camera housing mesh.
-    spec.body("head_camera_link").add_camera(name="head", pos=[0.03, 0, 0], quat=forward_camera_quat(HEAD_TILT),
-                                             fovy=RGB_FOVY)
+    head = spec.body("head_camera_link").add_camera(name="head", pos=[0.03, 0, 0], quat=forward_camera_quat(HEAD_TILT),
+                                                    fovy=RGB_FOVY)
+    camera_intrinsics(head, "head")
     for body, cam in (("Left_Arm_Camera", "left_wrist"), ("Right_Arm_Camera", "right_wrist")):
-        spec.body(body).add_camera(name=cam, quat=WRIST_CAMERA_QUAT, fovy=RGB_FOVY)
+        camera_intrinsics(spec.body(body).add_camera(name=cam, pos=WRIST_CAMERA_POS, quat=WRIST_CAMERA_QUAT, fovy=RGB_FOVY), cam)
 
     # Grasp point between the fingertips (2 cm back from the tips), named after the URDF chain
     for body, site in (("Fixed_Jaw", "gripper_L"), ("Fixed_Jaw_2", "gripper_R")):
@@ -336,35 +338,25 @@ def add_fin_ray_chain(spec: mujoco.MjSpec) -> None:
             spec.delete(g)
 
 
-# Wrist camera orientation in the URDF's *_Arm_Camera frames:
-#   looks along the fingers (frame +x),
-#   image up away from jaw (the side camera is mounted on),
-#   then pitched WRIST_CAMERA_TILT degrees toward the jaws, turned WRIST_CAMERA_YAW toward the closing line and rolled
-#   WRIST_CAMERA_ROLL (rotations about the camera's own axes, in that order).
-# Fitted with camera position (URDF fixed_*_Arm_Camera origin) to the real right wrist image of the closed soft
-#   gripper: real camera sits over the stationary fin, aimed at the fin tips. 
-# Same for both arms (identical grippers and mounts)
-WRIST_CAMERA_TILT = 17.9
-WRIST_CAMERA_YAW = -17.3
-WRIST_CAMERA_ROLL = 3.0
+# Wrist camera pose in URDF's *_Arm_Camera frames, same for both arms (identical grippers and screwed mounts)
+# Fitted with calibrated intrinsics to real closed-gripper wrist images:
+#   fin silhouette IoU 0.65 / 0.69 (rest is the fins' inner walls, dark in real images)
+WRIST_CAMERA_POS = [0.0027, 0.01476, 0.00722]
+WRIST_CAMERA_QUAT = [0.629597, -0.215208, -0.736814, -0.119997]
 
 
-def _quat_mul(a, b):
-    w1, x1, y1, z1 = a; w2, x2, y2, z2 = b
-    return np.array([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
-                     w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2])
-
-
-def _axis_quat(axis, deg):
-    a = math.radians(deg) / 2
-    return np.concatenate([[math.cos(a)], math.sin(a) * np.array(axis, dtype=float)])
-
-
-_q = np.array([math.sqrt(0.5), 0.0, -math.sqrt(0.5), 0.0])  # along fingers, image up away from the jaw
-for _axis, _deg in (((1, 0, 0), -WRIST_CAMERA_TILT), ((0, 1, 0), WRIST_CAMERA_YAW), ((0, 0, 1), WRIST_CAMERA_ROLL)):
-    _q = _quat_mul(_q, _axis_quat(_axis, _deg))
-WRIST_CAMERA_QUAT = (_q / np.linalg.norm(_q)).tolist()
-# Between fingertips in the Fixed_Jaw frames (from the jaw meshes at zero pose).
+def camera_intrinsics(cam, name: str) -> None:
+    """Calibrated pinhole intrinsics (hardware/calibration/cameras/<name>.yaml, ChArUco, 640x480) on a MuJoCo camera
+    MuJoCo renders optical axis at the image centre minus principal, so principal = centre - (cx, cy) (OpenCV)"""
+    import yaml
+    calib = yaml.safe_load((CALIBRATION / f"{name}.yaml").read_text())
+    k = calib["camera_matrix"]["data"]
+    w, h = calib["image_width"], calib["image_height"]
+    cam.resolution = [w, h]
+    cam.sensor_size = [w * 6e-6, h * 6e-6]  # nominal pixel pitch: only ratios matter for rendering
+    cam.focal_pixel = [k[0], k[4]]
+    cam.principal_pixel = [w / 2 - k[2], h / 2 - k[5]]
+# Between fingertips in the Fixed_Jaw frames (from jaw meshes at zero pose)
 GRIPPER_SITE_POS = [-0.007, -0.087, 0.0]
 
 if __name__ == "__main__":
