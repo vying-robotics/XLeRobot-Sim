@@ -36,11 +36,28 @@ Jazzy is the version with ready-built packages for this project's stack (Nav2, s
 
 ## Build
 
-On the Jetson:
+### Robot software (Jetson)
+
+Installed outside this repo (rosdep can't install these):
+
+| Piece | Version | Used for |
+| --- | --- | --- |
+| JetPack | 7.2.0 (L4T 39.2.0), apt-pinned: 7.2.x upgrades pull in a newer CUDA / TensorRT | OS, CUDA 13.2 |
+| PyTorch | 2.14.1 + torchvision 0.29.1, `cu132` wheel index | policies on the GPU |
+| LeRobot | 0.7.0 (`dataset,feetech,smolvla` extras) in the system Python, + XLeRobot plugins (fork branch `bimanual-fixes`, see `training/README.md`) | arms, recording, policies |
+| ZED Link Duo driver | 1.5.0 for L4T 39.2.0 | GMSL2 capture card |
+| ZED SDK | 5.6.0 for L4T 39.2 (skip its Python packages: keeps numpy 2.2.6) | ZED X Mini cameras |
+| zed-ros2-wrapper | commit `37ec24d`, own workspace, Release build | ZED ROS 2 topics |
+| sllidar_ros2 | commit `3430009`, own workspace | RPLIDAR A2M12 |
+| foxglove-sdk | 0.25 (`pip`) | live view while recording (`record_real.sh --display_mode=foxglove`) |
+
+Everything else (Nav2, docking, AprilTag, twist_mux, foxglove_bridge, ...) comes from the packages' `package.xml` through rosdep.
+Source order: `/opt/ros/jazzy`, the sllidar and ZED workspaces, then this repo.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 cd xlerobot-bimanual
+rosdep install --from-paths src --ignore-src -y
 colcon build --symlink-install
 source install/setup.bash
 ```
