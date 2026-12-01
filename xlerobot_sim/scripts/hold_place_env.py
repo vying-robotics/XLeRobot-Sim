@@ -22,8 +22,7 @@ BRIDGE_CONFIG = PKG / "config" / "twin_bridge.yaml"
 FPS = 30
 CAMERAS = ("head", "left_wrist", "right_wrist")
 WIDTH, HEIGHT = 640, 480
-# Real demos read this (training/record_real.sh), sim scene is still the tray task until v8
-TASK = "Lift bucket with both hands and place it in the blue tray"
+TASK = "Lift tray with both hands and place it on green pad"
 ROBOT_TYPE = "xlerobot_2wheels"
 
 MOTORS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")

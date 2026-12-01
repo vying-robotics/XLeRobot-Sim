@@ -44,7 +44,7 @@ Installed outside this repo (rosdep can't install these):
 | --- | --- | --- |
 | JetPack | 7.2.0 (L4T 39.2.0), apt-pinned: 7.2.x upgrades pull in a newer CUDA / TensorRT | OS, CUDA 13.2 |
 | PyTorch | 2.14.1 + torchvision 0.29.1, `cu132` wheel index | policies on the GPU |
-| LeRobot | 0.7.0 (`dataset,feetech,smolvla` extras) in the system Python, + XLeRobot plugins (fork branch `bimanual-fixes`, see `training/README.md`) | arms, recording, policies |
+| LeRobot | 0.7.0 (`dataset,feetech,smolvla,deepdiff-dep` extras) in system Python, + XLeRobot plugins (fork branch `bimanual-fixes`, see `training/README.md`) | arms, recording, policies |
 | ZED Link Duo driver | 1.5.0 for L4T 39.2.0 | GMSL2 capture card |
 | ZED SDK | 5.6.0 for L4T 39.2 (skip its Python packages: keeps numpy 2.2.6) | ZED X Mini cameras |
 | zed-ros2-wrapper | commit `37ec24d`, own workspace, Release build | ZED ROS 2 topics |

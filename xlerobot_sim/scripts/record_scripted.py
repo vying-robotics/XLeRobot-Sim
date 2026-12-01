@@ -24,8 +24,9 @@ if "--view" not in sys.argv:
 
 import numpy as np
 
+import hold_bucket_env
 import hold_place_env as env_mod
-from hold_place_env import FPS, TASK, HoldPlaceEnv
+from hold_place_env import FPS, HoldPlaceEnv
 from scripted_lift import CLEAR_GAP, JAW_CLOSED, JAW_OPEN, LIFT, TIP_ABOVE_TABLE, TIP_WALL_GAP, TwinArms, tray_grasp
 
 # Phase durations (s), each scaled by a random factor per episode
@@ -104,6 +105,10 @@ def run_episode(env: HoldPlaceEnv, script: ScriptedHoldPlace, rng, on_frame) -> 
     return ok, info | layout, frames
 
 
+TASKS = {"tray": (HoldPlaceEnv, ScriptedHoldPlace, env_mod.TASK),
+         "bucket": (hold_bucket_env.HoldBucketEnv, hold_bucket_env.ScriptedHoldBucket, hold_bucket_env.TASK)}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Record scripted hold-and-place demos as a LeRobot dataset.")
     parser.add_argument("--episodes", type=int, default=50)
@@ -112,13 +117,15 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--overwrite", action="store_true", help="delete an existing dataset folder first")
     parser.add_argument("--view", action="store_true", help="watch in the MuJoCo viewer instead of recording")
+    parser.add_argument("--task", choices=sorted(TASKS), default="bucket", help="bucket into tray (v8) or tray onto pad (v1-v7)")
     args = parser.parse_args()
     rng = np.random.default_rng(args.seed)
+    Env, Script, task_text = TASKS[args.task]
 
     if args.view:
         import mujoco.viewer
-        env = HoldPlaceEnv(render=False)
-        script = ScriptedHoldPlace(env)
+        env = Env(render=False)
+        script = Script(env)
         with mujoco.viewer.launch_passive(env.m, env.d) as viewer:
             def show():
                 viewer.sync()
@@ -141,14 +148,14 @@ def main() -> None:
     dataset = LeRobotDataset.create(args.repo_id, fps=FPS, features=env_mod.dataset_features(),
                                     root=root, robot_type=env_mod.ROBOT_TYPE,
                                     use_videos=True, image_writer_threads=4)
-    env = HoldPlaceEnv(render=True)
-    script = ScriptedHoldPlace(env)
+    env = Env(render=True)
+    script = Script(env)
 
     def record():
         obs = env.observation()
         action = dict(zip(env_mod.ARM_KEYS + env_mod.BASE_KEYS, env.action().tolist()))
         frame = {**build_dataset_frame(dataset.features, obs, prefix="observation"),
-                 **build_dataset_frame(dataset.features, action, prefix="action"), "task": TASK}
+                 **build_dataset_frame(dataset.features, action, prefix="action"), "task": task_text}
         dataset.add_frame(frame)
 
     saved = tried = 0
@@ -164,7 +171,7 @@ def main() -> None:
             dataset.clear_episode_buffer()
 
         print(f"episode {saved}/{args.episodes} ({'saved' if ok else 'discarded'}): {frames} frames, "
-              f"tray {info['dist'] * 100:.1f} cm from target, tilt {info['tilt']:.1f} deg  [{time.time() - t0:.0f} s]")
+              f"object {info['dist'] * 100:.1f} cm from target, tilt {info['tilt']:.1f} deg  [{time.time() - t0:.0f} s]")
 
     dataset.finalize()
     print(f"saved {saved} episodes ({tried} tried) to {root}")

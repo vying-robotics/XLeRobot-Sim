@@ -30,8 +30,8 @@ import numpy as np
 import torch
 
 import hold_place_env as env_mod
-from hold_place_env import FPS, TASK, HoldPlaceEnv
-from record_scripted import ScriptedHoldPlace
+from hold_place_env import FPS
+from record_scripted import TASKS
 
 
 def load_policy(path: str, device: str, temporal_ensemble: float | None = None, n_action_steps: int | None = None,
@@ -96,6 +96,7 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=16.0, help="episode length")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--view", action="store_true", help="watch in the MuJoCo viewer")
+    parser.add_argument("--task", choices=sorted(TASKS), default="bucket", help="bucket into tray (v8) or tray onto pad (v1-v7)")
     parser.add_argument("--video", type=Path, default=None, help="folder for an MP4 per episode")
     parser.add_argument("--temporal-ensemble", type=float, default=None, metavar="COEFF",
                         help="ACT temporal ensembling coefficient (the ACT paper uses 0.01)")
@@ -113,8 +114,9 @@ def main() -> None:
                                     args.rename_map)
     features = env_mod.dataset_features()
     keys = env_mod.ARM_KEYS + env_mod.BASE_KEYS
-    env = HoldPlaceEnv(render=True)
-    reachable = ScriptedHoldPlace(env)
+    Env, Script, task_text = TASKS[args.task]
+    env = Env(render=True)
+    reachable = Script(env)
     rng = np.random.default_rng(args.seed)
 
     viewer = None
@@ -135,7 +137,7 @@ def main() -> None:
             obs = env.observation()
             if video is not None:
                 video.add(obs)
-            batch = build_inference_frame(obs, args.device, features, task=TASK, robot_type=env_mod.ROBOT_TYPE)
+            batch = build_inference_frame(obs, args.device, features, task=task_text, robot_type=env_mod.ROBOT_TYPE)
             with torch.inference_mode():
                 action = post(policy.select_action(pre(batch)))
             named = make_robot_action(action, features)
@@ -147,7 +149,7 @@ def main() -> None:
         results.append(ok)
         if video is not None:
             video.close(f"ep{ep:02d}_{'success' if ok else 'fail'}.mp4")
-        print(f"episode {ep}: {'success' if ok else 'fail   '}  tray {info['dist'] * 100:4.1f} cm from target, "
+        print(f"episode {ep}: {'success' if ok else 'fail   '}  object {info['dist'] * 100:4.1f} cm from target, "
               f"tilt {info['tilt']:4.1f} deg, resting {info['resting']}, released {info['released']}  "
               f"[{time.time() - t0:.0f} s]")
     print(f"success rate: {sum(results)}/{len(results)} = {100 * sum(results) / len(results):.0f}%")
