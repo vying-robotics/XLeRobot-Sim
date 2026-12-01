@@ -9,8 +9,8 @@ Uses the `lerobot` conda env (MuJoCo 4.0.1 and `xacro` from pip; no ROS needed):
 ```bash
 source ~/anaconda3/etc/profile.d/conda.sh && conda activate lerobot
 cd src/xlerobot_sim
-python -m mujoco.viewer --mjcf=mjcf/scene.xml   # interactive
-python scripts/record_scripted.py --view        # watch scripted bucket-into-tray episodes
+python -m mujoco.viewer --mjcf=mjcf/scene_bucket_tray.xml   # interactive
+python scripts/record_scripted.py --view                    # watch scripted episodes
 ```
 
 In the viewer:
@@ -23,14 +23,15 @@ In the viewer:
 Runs in the Jazzy dev container (`docker/`). From the repo root:
 
 ```bash
-xhost +local:docker                                   # once per login, for the MuJoCo window and RViz
-docker compose -f docker/compose.yaml run --rm dev    # shell in the container, at /ws (this repo)
+xhost +local:docker                                   # once per login, for MuJoCo and RViz
+docker compose -f docker/compose.yaml run --rm dev    # shell in the container, at /ws
 
 # In the container
 colcon build --symlink-install
 source install/setup.bash
 ros2 launch xlerobot_sim sim.launch.py                # MuJoCo window
 ros2 launch xlerobot_sim sim.launch.py headless:=true rviz:=true
+ros2 launch xlerobot_sim sim.launch.py task:=bucket_tray   # task scene (default bucket_tray)
 ```
 
 Launch file starts `robot_state_publisher`, MuJoCo with `MujocoSystemInterface` hardware plugin (starting from the `rest` keyframe, on simulated `/clock`), and three controllers:
@@ -73,7 +74,13 @@ ros2 launch xlerobot_bringup joy_teleop.launch.py use_driver:=false
 
 ## Sim data pipeline (LeRobot)
 
-Scripted demos -> LeRobot dataset -> policy training -> evaluation in twin, for bucket-into-tray task: bucket centre 9 cm from table edge (±2 cm, any rotation), blue tray beyond it (lip's near edge 18 cm out, ±1 cm), and bucket has to end up in tray, upright, resting and released. Grippers grip the bucket wall from either side (fixed fin outside, moving fin inside), lift, carry with fingers tilted 15 degrees over tray, release, back to rest. Numbers from the real demos (`scripts/bucket_tray_env.py`). The tray-onto-pad task (sims v1–v7) is in git tag `sim-v7-tray`. In `lerobot` conda env:
+Scripted demos -> LeRobot dataset -> policy training -> evaluation in twin, for bucket-into-tray task:
+
+Bucket center 9 cm from table edge (±2 cm, any rotation), blue tray beyond it (lip's near edge 18 cm out, ±1 cm), and bucket has to end up in tray, upright, resting and released. Grippers grip the bucket wall from either side (fixed fin outside, moving fin inside), lift, carry with fingers tilted 15 degrees over tray, release, back to rest.
+
+Numbers from real demos (`scripts/tasks/bucket_tray.py`). The tray-onto-pad task (sims v1–v7) is in git tag `sim-v7-tray`.
+
+In `lerobot` conda env (`--task <name>` picks another task; default `bucket_tray`):
 
 ```bash
 cd src/xlerobot_sim
@@ -82,7 +89,9 @@ lerobot-train --dataset.repo_id=local/xlerobot_sim_bucket_tray --policy.type=act
 python scripts/eval_policy.py --policy <run>/checkpoints/last/pretrained_model --episodes 20 [--video <folder>] [--view] [--temporal-ensemble 0.01] [--n-action-steps N] [--rename-map JSON]
 ```
 
-The dataset has real robot's LeRobot features (`xlerobot_2wheels`, degrees, no head): `observation.state` / `action` with 12 arm joints plus `x.vel` / `theta.vel`, and `head`, `left_wrist`, `right_wrist` images at 640 × 480, 30 fps. So sim and real recordings train together. Twin angles map to LeRobot units through `config/twin_bridge.yaml`, the same mapping as `twin_bridge`. Only episodes where script succeeds are saved; evaluation uses a different seed range than recording, and only layouts the script can reach. 
+Dataset has real robot's LeRobot features (`xlerobot_2wheels`, degrees, no head): `observation.state` / `action` with 12 arm joints plus `x.vel` / `theta.vel`, and `head`, `left_wrist`, `right_wrist` images at 640 × 480, 30 fps.
+
+So sim and real recordings train together. Twin angles map to LeRobot units through `config/twin_bridge.yaml`, same mapping as `twin_bridge`. Only episodes where script succeeds are saved. Evaluation uses a different seed range than recording, and only layouts script can reach. 
 
 Arguments:
 - `--video` saves an MP4 per episode (head camera, with both wrist cameras on the right), named by result
@@ -94,18 +103,19 @@ Arguments:
 
 | File | Contents |
 | --- | --- |
-| `mjcf/xlerobot.xml` | Robot model. **Generated; don't edit.** |
+| `mjcf/xlerobot.xml` | Robot model. **Automatically Generated, edits not saved** |
 | `mjcf/scene_base.xml` | Floor, work table (1.40 × 0.60 × 0.029 m top, surface at 0.728 m, near edge at x = 0.03 m against cart's top shelf front), lights, robot |
-| `mjcf/scene.xml` | Task scene: `scene_base.xml` + orange bucket (9.7 cm tall, Ø 8.0 → 6.7 cm, 2 mm lip, 32 g until weighed) + blue art tray (opening 25.9 × 19.1 × 3 cm, 1 cm lip), colours matched to the real head camera, `rest` keyframe. **Generated; don't edit** |
+| `mjcf/scene_<task>.xml` | Task scene: `scene_base.xml` + the task's objects + `rest` keyframe. `scene_bucket_tray.xml`: orange bucket (9.7 cm tall, Ø 8.0 → 6.7 cm, 2 mm lip, 32 g until weighed) + blue art tray (opening 25.9 × 19.1 × 3 cm, 1 cm lip), colors matched to real head camera. **Automatically Generated, edits not saved** |
 | `scripts/build_mjcf.py` | URDF (xacro) → `mjcf/xlerobot.xml`. Rerun after any URDF change; `--check` reports whether the file is out of date |
-| `scripts/build_scene.py` | `scene_base.xml` → `mjcf/scene.xml` (bucket, tray, `rest` keyframe) |
+| `scripts/build_scene.py` | `scene_base.xml` + a task's objects → `mjcf/scene_<task>.xml` with a `rest` keyframe (`--task`; default every task) |
 | `scripts/twin.py` | Twin in LeRobot units: joint mapping, real robot's features, rest pose, appearance randomization, base environment |
 | `scripts/twin_ik.py` | IK on the fixed fingertips, for scripted demos |
-| `scripts/bucket_tray_env.py` | Bucket-into-tray task: random layouts, success check, scripted grasp, task text (real demos read it too) |
+| `scripts/tasks/` | One module per task, picked by name (`--task`): `INSTRUCTION` (real demos read it too), `objects_xml()`, `Env` (random layouts, success), `Script` (scripted demos, optional). New task: add `tasks/<name>.py`, list it in `tasks/__init__.py`, run `build_scene.py --task <name>` |
+| `scripts/tasks/bucket_tray.py` | Bucket into tray: bucket and tray, layouts, success check, scripted two-handed grasp |
 | `scripts/record_scripted.py` | Scripted demos → LeRobot dataset |
 | `scripts/eval_policy.py` | Runs a trained LeRobot policy in the twin; success rate, optional videos |
 | `scripts/twin_bridge.py` | ROS 2 node: the real driver's `joint_commands` and `cmd_vel` → the twin's controllers |
-| `test/test_sim.py` | Model checks: up to date with the URDF and `build_scene.py`, at rest, driving, cameras, scripted bucket into tray |
+| `test/test_sim.py` | Model checks: up to date with URDF and `build_scene.py`; per task: at rest, cameras, scripted demos; driving |
 | `urdf/xlerobot_mujoco.urdf.xacro` | Description + `<ros2_control>` block for `mujoco_ros2_control` |
 | `config/controllers.yaml` | Controller manager and controllers |
 | `config/twin_bridge.yaml` | LeRobot → twin joint mapping (signs, offsets, gripper range, side swap) |

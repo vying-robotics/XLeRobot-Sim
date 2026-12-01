@@ -1,5 +1,5 @@
 <!-- XLeRobot docked at work table: floor, table, lights and robot, without the task objects.
-     scripts/build_scene.py adds bucket and tray and writes mjcf/scene.xml (scene to load).
+     scripts/build_scene.py adds a task's objects and writes mjcf/scene_<task>.xml (scene to load)
      Angles are in radians: included xlerobot.xml (from URDF) sets compiler angle="radian" -->
 <mujoco model="xlerobot_scene">
   <include file="xlerobot.xml"/>

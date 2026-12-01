@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate a trained LeRobot policy on bucket-into-tray task in the MuJoCo twin
+"""Evaluate a trained LeRobot policy on a task (tasks/<name>.py) in MuJoCo twin
 
 Runs new random layouts (a different seed range from record_scripted.py),
     feeds policy the same observations a real recording has (twin.py),
@@ -30,7 +30,7 @@ import numpy as np
 import torch
 
 import twin
-from bucket_tray_env import TASK, BucketTrayEnv, ScriptedBucketTray
+import tasks
 from twin import FPS
 
 
@@ -99,7 +99,7 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=16.0, help="episode length")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--view", action="store_true", help="watch in the MuJoCo viewer")
-    parser.add_argument("--task", choices=["bucket"], default="bucket", help="only task (tray onto pad: tag sim-v7-tray); kept for older scripts")
+    parser.add_argument("--task", default="bucket_tray", help=f"task ({', '.join(tasks.NAMES)}; 'bucket' = bucket_tray)")
     parser.add_argument("--video", type=Path, default=None, help="folder for an MP4 per episode")
     parser.add_argument("--temporal-ensemble", type=float, default=None, metavar="COEFF",
                         help="ACT temporal ensembling coefficient (the ACT paper uses 0.01)")
@@ -117,8 +117,9 @@ def main() -> None:
                                     args.rename_map)
     features = twin.dataset_features()
     keys = twin.ARM_KEYS + twin.BASE_KEYS
-    env = BucketTrayEnv(render=True)
-    reachable = ScriptedBucketTray(env)
+    task = tasks.load(args.task)
+    env = task.Env(render=True)
+    reachable = task.Script(env) if hasattr(task, "Script") else None
     rng = np.random.default_rng(args.seed)
 
     viewer = None
@@ -131,7 +132,7 @@ def main() -> None:
     for ep in range(args.episodes):
         while True:  # same layouts the scripted demos can do
             layout = env.reset(rng)
-            if reachable.plan(layout, rng) is not None:
+            if reachable is None or reachable.plan(layout, rng) is not None:
                 break
         policy.reset()
         video = EpisodeVideo(args.video / f"ep{ep:02d}.mp4") if args.video else None
@@ -139,7 +140,7 @@ def main() -> None:
             obs = env.observation()
             if video is not None:
                 video.add(obs)
-            batch = build_inference_frame(obs, args.device, features, task=TASK, robot_type=twin.ROBOT_TYPE)
+            batch = build_inference_frame(obs, args.device, features, task=task.INSTRUCTION, robot_type=twin.ROBOT_TYPE)
             with torch.inference_mode():
                 action = post(policy.select_action(pre(batch)))
             named = make_robot_action(action, features)
@@ -151,7 +152,7 @@ def main() -> None:
         results.append(ok)
         if video is not None:
             video.close(f"ep{ep:02d}_{'success' if ok else 'fail'}.mp4")
-        print(f"episode {ep}: {'success' if ok else 'fail   '}  bucket {info['dist'] * 100:4.1f} cm from tray centre, "
+        print(f"episode {ep}: {'success' if ok else 'fail   '}  object {info['dist'] * 100:4.1f} cm from target, "
               f"tilt {info['tilt']:4.1f} deg, resting {info['resting']}, released {info['released']}  "
               f"[{time.time() - t0:.0f} s]")
     print(f"success rate: {sum(results)}/{len(results)} = {100 * sum(results) / len(results):.0f}%")

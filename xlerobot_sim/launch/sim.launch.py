@@ -27,6 +27,7 @@ def generate_launch_description():
             FindExecutable(name="xacro"), " ",
             PathJoinSubstitution([sim_share, "urdf", "xlerobot_mujoco.urdf.xacro"]),
             " headless:=", headless,
+            " task:=", LaunchConfiguration("task"),
         ]),
         value_type=str,
     )
@@ -40,6 +41,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument("headless", default_value="false", description="Run without the MuJoCo window"),
+        DeclareLaunchArgument("task", default_value="bucket_tray", description="Task scene: mjcf/scene_<task>.xml"),
         DeclareLaunchArgument("rviz", default_value="false", description="Open RViz"),
         DeclareLaunchArgument("bridge", default_value="true",
                               description="Bridge joint_commands and cmd_vel to the twin (twin_bridge)"),

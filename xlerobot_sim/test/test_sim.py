@@ -17,6 +17,11 @@ MJCF = PKG / "mjcf"
 sys.path.insert(0, str(PKG / "scripts"))   # scripts import each other by name
 ARM_JOINTS = [f"{j}_{s}" for s in "LR" for j in ("Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll", "Jaw")]
 
+import tasks  # noqa: E402  (scripts/tasks)
+
+TASKS = tasks.NAMES
+SCRIPTED = [n for n in TASKS if hasattr(tasks.load(n), "Script")]
+
 
 def load_script(name):
     spec = importlib.util.spec_from_file_location(name, PKG / "scripts" / f"{name}.py")
@@ -42,37 +47,49 @@ def test_generated_model_matches_urdf():
     assert (MJCF / "xlerobot.xml").read_text() == xml, "run scripts/build_mjcf.py"
 
 
-def test_scene_matches_builder():
-    xml, _ = load_script("build_scene").build()
-    assert (MJCF / "scene.xml").read_text() == xml, "run scripts/build_scene.py"
+@pytest.mark.parametrize("name", TASKS)
+def test_scene_matches_builder(name):
+    assert tasks.load(name).SCENE.read_text() == load_script("build_scene").build(name), f"run scripts/build_scene.py --task {name}"
 
 
-def test_model_structure():
-    m = mujoco.MjModel.from_xml_path(str(MJCF / "scene.xml"))
+@pytest.mark.parametrize("name", TASKS)
+def test_model_structure(name):
+    m = mujoco.MjModel.from_xml_path(str(tasks.load(name).SCENE))
     actuators = {m.actuator(i).name for i in range(m.nu)}
     assert set(ARM_JOINTS) <= actuators
     assert {"left_wheel_joint", "right_wheel_joint", "head_pan_joint", "head_tilt_joint"} <= actuators
     assert {m.camera(i).name for i in range(m.ncam)} == {"head", "left_wrist", "right_wrist"}
     assert m.joint("base").type == mujoco.mjtJoint.mjJNT_FREE
     assert 12.0 < m.body_subtreemass[m.body("base_footprint").id] < 16.0
+
+
+def test_bucket_tray_objects():
+    m = mujoco.MjModel.from_xml_path(str(tasks.load("bucket_tray").SCENE))
     assert 0.02 < m.body_mass[m.body("bucket").id] < 0.05
     assert m.body("target_tray").jntnum == 0, "tray is fixed in scene"
 
 
-def test_rest_pose_holds():
-    env = load_script("bucket_tray_env").BucketTrayEnv(render=False)
+@pytest.mark.parametrize("name", TASKS)
+def test_rest_pose_holds(name):
+    env = tasks.load(name).Env(render=False)
     env.reset(np.random.default_rng(0))
-    bucket0 = env.d.xpos[env.bucket_body].copy()
+    m, d = env.m, env.d
+    free = [j for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE and m.joint(j).name != "base"]
+    objects0 = {j: d.qpos[m.jnt_qposadr[j]:m.jnt_qposadr[j] + 3].copy() for j in free}
+
     for _ in range(1000):  # 2 s
-        mujoco.mj_step(env.m, env.d)
-    assert np.abs(env.d.qpos[:3]).max() < 1e-3, "base drifted"
-    assert np.linalg.norm(env.d.xpos[env.bucket_body] - bucket0) < 2e-3, "bucket moved"
+        mujoco.mj_step(m, d)
+    assert np.abs(d.qpos[:3]).max() < 1e-3, "base drifted"
+
+    for j, p0 in objects0.items():
+        assert np.linalg.norm(d.qpos[m.jnt_qposadr[j]:m.jnt_qposadr[j] + 3] - p0) < 2e-3, f"{m.joint(j).name} moved"
+
     for name in ARM_JOINTS:
         a = env.m.actuator(name)
         assert abs(env.d.qpos[env.m.jnt_qposadr[a.trnid[0]]] - env.d.ctrl[a.id]) < 0.03, f"{name} does not track"
 
 
-# Commands the real base can drive: STS3215 wheel speed tops out near 0.3 m/s, so arcs keep the outer wheel there
+# Commands real base can drive: STS3215 wheel speed tops out near 0.3 m/s, so arcs keep outer wheel there
 @pytest.mark.parametrize("forward, turn", [(0.2, 0.0), (-0.3, 0.0), (0.0, 1.0), (0.15, 0.6)])
 def test_base_follows_velocity_commands(forward, turn):
     m = floor_model()
@@ -92,17 +109,19 @@ def test_base_follows_velocity_commands(forward, turn):
 
 @pytest.mark.skipif(os.environ.get("MUJOCO_GL") not in ("egl", "osmesa") and not os.environ.get("DISPLAY"),
                     reason="needs an OpenGL context (set MUJOCO_GL=egl)")
-def test_cameras_render():
-    env = load_script("bucket_tray_env").BucketTrayEnv(render=True)
+@pytest.mark.parametrize("name", TASKS)
+def test_cameras_render(name):
+    env = tasks.load(name).Env(render=True)
     env.reset(np.random.default_rng(0))
     for cam, image in env.images().items():
         assert image.std() > 10, f"{cam} image is blank"
 
 
-def test_scripted_bucket_into_tray():
-    """Scripted grasp, lift, carry, and place succeeds (~90 % overall; this seed's 4 episodes all do)"""
-    env_mod, rec = load_script("bucket_tray_env"), load_script("record_scripted")
-    env = env_mod.BucketTrayEnv(render=False)
-    script, rng = env_mod.ScriptedBucketTray(env), np.random.default_rng(11)
+@pytest.mark.parametrize("name", SCRIPTED)
+def test_scripted_demos(name):
+    """A task's scripted demo succeeds (bucket_tray ~90 % overall; this seed's 4 episodes all do)"""
+    task, rec = tasks.load(name), load_script("record_scripted")
+    env = task.Env(render=False)
+    script, rng = task.Script(env), np.random.default_rng(11)
     results = [rec.run_episode(env, script, rng, lambda: None)[0] for _ in range(4)]
     assert sum(results) >= 3, f"scripted episodes: {results}"
