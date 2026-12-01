@@ -53,7 +53,8 @@ WHEEL_KV = 3.0
 # vertical field of view at 640x480 (focal length ~349 px; no visible distortion over the central image). The head camera is fixed (head servos disconnected) at HEAD_TILT
 # degrees down in the URDF's head_camera_link, which faces forward; 55 deg centers the grippers at the table.
 RGB_FOVY = 69.0
-HEAD_TILT = 55.0
+HEAD_TILT = 57.5  # set_head.py --tilt 55 lands ~2.5 deg further down than nominal: fitted to real head camera
+                  #   (median of 28 bucket-demo first frames; 55 until tag sim-v7-tray)
 
 # Robot geoms collide with the world (floor, table, objects) but not with each other: the URDF's
 # collision shapes overlap at the arm mounts. contype 1 / conaffinity 0 vs. world geoms 1 / 1

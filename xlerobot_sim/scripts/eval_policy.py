@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Evaluate a trained LeRobot policy on hold-and-place task in the MuJoCo twin.
+"""Evaluate a trained LeRobot policy on bucket-into-tray task in the MuJoCo twin
 
 Runs new random layouts (a different seed range from record_scripted.py),
-    feeds the policy the same observations a real recording has (hold_place_env.py),
-    and reports the success rate.
+    feeds policy the same observations a real recording has (twin.py),
+    and reports success rate.
 
 The policy runs as LeRobot runs it on a real robot:
     build_inference_frame -> preprocessor -> select_action -> postprocessor -> make_robot_action
@@ -29,9 +29,9 @@ if "--view" not in sys.argv:
 import numpy as np
 import torch
 
-import hold_place_env as env_mod
-from hold_place_env import FPS
-from record_scripted import TASKS
+import twin
+from bucket_tray_env import TASK, BucketTrayEnv, ScriptedBucketTray
+from twin import FPS
 
 
 def load_policy(path: str, device: str, temporal_ensemble: float | None = None, n_action_steps: int | None = None,
@@ -41,12 +41,13 @@ def load_policy(path: str, device: str, temporal_ensemble: float | None = None, 
 
     config = PreTrainedConfig.from_pretrained(path)
     if temporal_ensemble is not None:
-        # ACT: predict a chunk every frame and blend the overlapping predictions (weights exp(-coeff * i))
+        # ACT: predict a chunk every frame and blend overlapping predictions (weights exp(-coeff * i))
         if not hasattr(config, "temporal_ensemble_coeff"):
             raise ValueError(f"{config.type} policies have no temporal ensembling")
         config.temporal_ensemble_coeff, config.n_action_steps = temporal_ensemble, 1
+
     if n_action_steps is not None:
-        # Actions run from each predicted chunk before predicting again (checkpoint default: the whole chunk)
+        # Actions run from each predicted chunk before predicting again (checkpoint default: whole chunk)
         if not hasattr(config, "n_action_steps"):
             raise ValueError(f"{config.type} policies have no n_action_steps")
         if temporal_ensemble is not None and n_action_steps != 1:
@@ -55,9 +56,11 @@ def load_policy(path: str, device: str, temporal_ensemble: float | None = None, 
         if not 1 <= n_action_steps <= chunk:
             raise ValueError(f"n_action_steps must be between 1 and the chunk size ({chunk})")
         config.n_action_steps = n_action_steps
+        
     policy = get_policy_class(config.type).from_pretrained(path, config=config)
     policy.to(device).eval()
     overrides = {"device_processor": {"device": device}}
+
     if rename_map:  # same camera renaming the policy was trained with (e.g. SmolVLA's camera1..3)
         overrides["rename_observations_processor"] = {"rename_map": rename_map}
     pre, post = make_pre_post_processors(policy.config, pretrained_path=path, preprocessor_overrides=overrides)
@@ -96,7 +99,7 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=16.0, help="episode length")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--view", action="store_true", help="watch in the MuJoCo viewer")
-    parser.add_argument("--task", choices=sorted(TASKS), default="bucket", help="bucket into tray (v8) or tray onto pad (v1-v7)")
+    parser.add_argument("--task", choices=["bucket"], default="bucket", help="only task (tray onto pad: tag sim-v7-tray); kept for older scripts")
     parser.add_argument("--video", type=Path, default=None, help="folder for an MP4 per episode")
     parser.add_argument("--temporal-ensemble", type=float, default=None, metavar="COEFF",
                         help="ACT temporal ensembling coefficient (the ACT paper uses 0.01)")
@@ -112,11 +115,10 @@ def main() -> None:
 
     policy, pre, post = load_policy(args.policy, args.device, args.temporal_ensemble, args.n_action_steps,
                                     args.rename_map)
-    features = env_mod.dataset_features()
-    keys = env_mod.ARM_KEYS + env_mod.BASE_KEYS
-    Env, Script, task_text = TASKS[args.task]
-    env = Env(render=True)
-    reachable = Script(env)
+    features = twin.dataset_features()
+    keys = twin.ARM_KEYS + twin.BASE_KEYS
+    env = BucketTrayEnv(render=True)
+    reachable = ScriptedBucketTray(env)
     rng = np.random.default_rng(args.seed)
 
     viewer = None
@@ -137,7 +139,7 @@ def main() -> None:
             obs = env.observation()
             if video is not None:
                 video.add(obs)
-            batch = build_inference_frame(obs, args.device, features, task=task_text, robot_type=env_mod.ROBOT_TYPE)
+            batch = build_inference_frame(obs, args.device, features, task=TASK, robot_type=twin.ROBOT_TYPE)
             with torch.inference_mode():
                 action = post(policy.select_action(pre(batch)))
             named = make_robot_action(action, features)
@@ -149,7 +151,7 @@ def main() -> None:
         results.append(ok)
         if video is not None:
             video.close(f"ep{ep:02d}_{'success' if ok else 'fail'}.mp4")
-        print(f"episode {ep}: {'success' if ok else 'fail   '}  object {info['dist'] * 100:4.1f} cm from target, "
+        print(f"episode {ep}: {'success' if ok else 'fail   '}  bucket {info['dist'] * 100:4.1f} cm from tray centre, "
               f"tilt {info['tilt']:4.1f} deg, resting {info['resting']}, released {info['released']}  "
               f"[{time.time() - t0:.0f} s]")
     print(f"success rate: {sum(results)}/{len(results)} = {100 * sum(results) / len(results):.0f}%")

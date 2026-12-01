@@ -1,4 +1,4 @@
-"""Checks for the MuJoCo twin. Needs mujoco + xacro (pip), not ROS:
+"""Checks for MuJoCo twin. Needs mujoco + xacro (pip), not ROS:
 
     MUJOCO_GL=egl python -m pytest -q test/
 """
@@ -14,6 +14,7 @@ import pytest
 
 PKG = Path(__file__).resolve().parents[1]
 MJCF = PKG / "mjcf"
+sys.path.insert(0, str(PKG / "scripts"))   # scripts import each other by name
 ARM_JOINTS = [f"{j}_{s}" for s in "LR" for j in ("Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll", "Jaw")]
 
 
@@ -41,6 +42,11 @@ def test_generated_model_matches_urdf():
     assert (MJCF / "xlerobot.xml").read_text() == xml, "run scripts/build_mjcf.py"
 
 
+def test_scene_matches_builder():
+    xml, _ = load_script("build_scene").build()
+    assert (MJCF / "scene.xml").read_text() == xml, "run scripts/build_scene.py"
+
+
 def test_model_structure():
     m = mujoco.MjModel.from_xml_path(str(MJCF / "scene.xml"))
     actuators = {m.actuator(i).name for i in range(m.nu)}
@@ -49,20 +55,21 @@ def test_model_structure():
     assert {m.camera(i).name for i in range(m.ncam)} == {"head", "left_wrist", "right_wrist"}
     assert m.joint("base").type == mujoco.mjtJoint.mjJNT_FREE
     assert 12.0 < m.body_subtreemass[m.body("base_footprint").id] < 16.0
+    assert 0.02 < m.body_mass[m.body("bucket").id] < 0.05
+    assert m.body("target_tray").jntnum == 0, "tray is fixed in scene"
 
 
-def test_ready_pose_is_at_rest():
-    m = mujoco.MjModel.from_xml_path(str(MJCF / "scene.xml"))
-    d = mujoco.MjData(m)
-    mujoco.mj_resetDataKeyframe(m, d, m.key("ready").id)
-    box0 = d.qpos[-7:-4].copy()
+def test_rest_pose_holds():
+    env = load_script("bucket_tray_env").BucketTrayEnv(render=False)
+    env.reset(np.random.default_rng(0))
+    bucket0 = env.d.xpos[env.bucket_body].copy()
     for _ in range(1000):  # 2 s
-        mujoco.mj_step(m, d)
-    assert np.abs(d.qpos[:3]).max() < 1e-3, "base drifted"
-    assert np.linalg.norm(d.qpos[-7:-4] - box0) < 2e-3, "box moved"
+        mujoco.mj_step(env.m, env.d)
+    assert np.abs(env.d.qpos[:3]).max() < 1e-3, "base drifted"
+    assert np.linalg.norm(env.d.xpos[env.bucket_body] - bucket0) < 2e-3, "bucket moved"
     for name in ARM_JOINTS:
-        a = m.actuator(name)
-        assert abs(d.qpos[m.jnt_qposadr[a.trnid[0]]] - d.ctrl[a.id]) < 0.03, f"{name} does not track"
+        a = env.m.actuator(name)
+        assert abs(env.d.qpos[env.m.jnt_qposadr[a.trnid[0]]] - env.d.ctrl[a.id]) < 0.03, f"{name} does not track"
 
 
 # Commands the real base can drive: STS3215 wheel speed tops out near 0.3 m/s, so arcs keep the outer wheel there
@@ -86,18 +93,16 @@ def test_base_follows_velocity_commands(forward, turn):
 @pytest.mark.skipif(os.environ.get("MUJOCO_GL") not in ("egl", "osmesa") and not os.environ.get("DISPLAY"),
                     reason="needs an OpenGL context (set MUJOCO_GL=egl)")
 def test_cameras_render():
-    m = mujoco.MjModel.from_xml_path(str(MJCF / "scene.xml"))
-    d = mujoco.MjData(m)
-    mujoco.mj_resetDataKeyframe(m, d, m.key("ready").id)
-    mujoco.mj_forward(m, d)
-    with mujoco.Renderer(m, 240, 320) as renderer:
-        for cam in ("head", "left_wrist", "right_wrist"):
-            renderer.update_scene(d, camera=cam)
-            assert renderer.render().std() > 10, f"{cam} image is blank"
+    env = load_script("bucket_tray_env").BucketTrayEnv(render=True)
+    env.reset(np.random.default_rng(0))
+    for cam, image in env.images().items():
+        assert image.std() > 10, f"{cam} image is blank"
 
 
-def test_two_handed_lift():
-    phases = load_script("scripted_lift").run(verbose=False)
-    assert phases["lift"] - phases["start"] > 0.04, "box was not lifted"
-    assert abs(phases["hold"] - phases["lift"]) < 0.005, "box slipped while held"
-    assert abs(phases["retract"] - phases["start"]) < 0.01, "box not set back down"
+def test_scripted_bucket_into_tray():
+    """Scripted grasp, lift, carry, and place succeeds (~90 % overall; this seed's 4 episodes all do)"""
+    env_mod, rec = load_script("bucket_tray_env"), load_script("record_scripted")
+    env = env_mod.BucketTrayEnv(render=False)
+    script, rng = env_mod.ScriptedBucketTray(env), np.random.default_rng(11)
+    results = [rec.run_episode(env, script, rng, lambda: None)[0] for _ in range(4)]
+    assert sum(results) >= 3, f"scripted episodes: {results}"

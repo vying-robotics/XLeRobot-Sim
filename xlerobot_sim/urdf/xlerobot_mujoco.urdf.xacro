@@ -26,7 +26,7 @@
     <hardware>
       <plugin>mujoco_ros2_control/MujocoSystemInterface</plugin>
       <param name="mujoco_model">$(find xlerobot_sim)/mjcf/scene.xml</param>
-      <param name="initial_keyframe">ready</param>
+      <param name="initial_keyframe">rest</param>
       <param name="headless">$(arg headless)</param>
       <param name="sim_speed_factor">1.0</param>
     </hardware>

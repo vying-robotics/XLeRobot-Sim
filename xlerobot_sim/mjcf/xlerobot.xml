@@ -87,7 +87,7 @@
                 </body>
                 <body name="head_camera_link" pos="0.025 0 0.03">
                   <inertial pos="0 0 0" mass="0" diaginertia="0 0 0"/>
-                  <camera name="head" quat="0.67438 0.212631 -0.212631 -0.67438" resolution="640 480" pos="0.03 0 0" sensorsize="0.00384 0.00288" focalpixel="347.025 345.889" principalpixel="0.716423 -28.2924"/>
+                  <camera name="head" quat="0.678858 0.197869 -0.197869 -0.678858" resolution="640 480" pos="0.03 0 0" sensorsize="0.00384 0.00288" focalpixel="347.025 345.889" principalpixel="0.716423 -28.2924"/>
                   <body name="head_camera_rgb_frame" quat="0.500001 -0.499999 -0.499999 -0.500001">
                     <inertial pos="0 0 0" mass="0" diaginertia="0 0 0"/>
                   </body>

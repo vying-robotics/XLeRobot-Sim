@@ -1,6 +1,6 @@
 # xlerobot_sim
 
-MuJoCo twin of 2-wheel XLeRobot, generated from `xlerobot_description`'s URDF. Front is the wheel side, with arms facing out over the wheels. The scene docks robot at a work table with a tray for the two-handed hold-and-place task. Runs standalone in Python, or under ROS 2 through `ros2_control` (`mujoco_ros2_control`)
+MuJoCo twin of 2-wheel XLeRobot, generated from `xlerobot_description`'s URDF. Front is wheel side, with arms facing out over the wheels. The scene docks robot at a work table with orange bucket and blue tray for bimanual bucket-into-tray task. Runs standalone in Python, or under ROS 2 through `ros2_control` (`mujoco_ros2_control`)
 
 ## Run
 
@@ -10,11 +10,11 @@ Uses the `lerobot` conda env (MuJoCo 4.0.1 and `xacro` from pip; no ROS needed):
 source ~/anaconda3/etc/profile.d/conda.sh && conda activate lerobot
 cd src/xlerobot_sim
 python -m mujoco.viewer --mjcf=mjcf/scene.xml   # interactive
-python scripts/scripted_lift.py --view          # watch the scripted two-handed lift
+python scripts/record_scripted.py --view        # watch scripted bucket-into-tray episodes
 ```
 
 In the viewer:
-- **Ready pose:** left panel, **Simulation → Key**, then **Load key** (`ready`)
+- **Rest pose:** left panel, **Simulation → Key**, then **Load key** (`rest`)
 - **Drive and move:** right panel, **Control**, one slider per actuator
 - **Collision shapes:** key `3` toggles them
 
@@ -33,7 +33,7 @@ ros2 launch xlerobot_sim sim.launch.py                # MuJoCo window
 ros2 launch xlerobot_sim sim.launch.py headless:=true rviz:=true
 ```
 
-The launch file starts `robot_state_publisher`, MuJoCo with the `MujocoSystemInterface` hardware plugin (starting from the `ready` keyframe, on simulated `/clock`), and three controllers:
+Launch file starts `robot_state_publisher`, MuJoCo with `MujocoSystemInterface` hardware plugin (starting from the `rest` keyframe, on simulated `/clock`), and three controllers:
 
 | Controller | Interface |
 | --- | --- |
@@ -73,12 +73,12 @@ ros2 launch xlerobot_bringup joy_teleop.launch.py use_driver:=false
 
 ## Sim data pipeline (LeRobot)
 
-Scripted demos -> LeRobot dataset -> policy training -> evaluation in twin, for the two-handed hold-and-place task: Green pad is placed near its real spot and tray starts just beyond it (near edge 0-2 cm past pad's far edge) or 5-7 cm beside it, and tray has to end up on the pad, upright and released. Each gripper pinches middle of one end wall, and after releasing fixed fins step 1.5 cm inward before retracting. In `lerobot` conda env:
+Scripted demos -> LeRobot dataset -> policy training -> evaluation in twin, for bucket-into-tray task: bucket centre 9 cm from table edge (±2 cm, any rotation), blue tray beyond it (lip's near edge 18 cm out, ±1 cm), and bucket has to end up in tray, upright, resting and released. Grippers grip the bucket wall from either side (fixed fin outside, moving fin inside), lift, carry with fingers tilted 15 degrees over tray, release, back to rest. Numbers from the real demos (`scripts/bucket_tray_env.py`). The tray-onto-pad task (sims v1–v7) is in git tag `sim-v7-tray`. In `lerobot` conda env:
 
 ```bash
 cd src/xlerobot_sim
-python scripts/record_scripted.py --episodes 50 --repo-id local/xlerobot_sim_hold_place # --view to watch instead
-lerobot-train --dataset.repo_id=local/xlerobot_sim_hold_place --policy.type=act ...     # flags: training/README.md
+python scripts/record_scripted.py --episodes 200 --repo-id local/xlerobot_sim_bucket_tray # --view to watch instead
+lerobot-train --dataset.repo_id=local/xlerobot_sim_bucket_tray --policy.type=act ...      # flags: training/README.md
 python scripts/eval_policy.py --policy <run>/checkpoints/last/pretrained_model --episodes 20 [--video <folder>] [--view] [--temporal-ensemble 0.01] [--n-action-steps N] [--rename-map JSON]
 ```
 
@@ -95,14 +95,17 @@ Arguments:
 | File | Contents |
 | --- | --- |
 | `mjcf/xlerobot.xml` | Robot model. **Generated; don't edit.** |
-| `mjcf/scene.xml` | Floor, work table (1.40 × 0.60 × 0.029 m top, surface at 0.728 m, near edge at x = 0.03 m against cart's top shelf front), real black tray (34.3 × 9.5 × 5 cm with 5 mm lip, 1 mm walls, grey floor, mass a placeholder until weighed), green pad (8 × 45 cm, near edge 11 cm from table edge, center x = 0.18 m), `ready` keyframe |
+| `mjcf/scene_base.xml` | Floor, work table (1.40 × 0.60 × 0.029 m top, surface at 0.728 m, near edge at x = 0.03 m against cart's top shelf front), lights, robot |
+| `mjcf/scene.xml` | Task scene: `scene_base.xml` + orange bucket (9.7 cm tall, Ø 8.0 → 6.7 cm, 2 mm lip, 32 g until weighed) + blue art tray (opening 25.9 × 19.1 × 3 cm, 1 cm lip), colours matched to the real head camera, `rest` keyframe. **Generated; don't edit** |
 | `scripts/build_mjcf.py` | URDF (xacro) → `mjcf/xlerobot.xml`. Rerun after any URDF change; `--check` reports whether the file is out of date |
-| `scripts/hold_place_env.py` | Hold-and-place task: random layouts, LeRobot-unit observations and actions, success check |
+| `scripts/build_scene.py` | `scene_base.xml` → `mjcf/scene.xml` (bucket, tray, `rest` keyframe) |
+| `scripts/twin.py` | Twin in LeRobot units: joint mapping, real robot's features, rest pose, appearance randomization, base environment |
+| `scripts/twin_ik.py` | IK on the fixed fingertips, for scripted demos |
+| `scripts/bucket_tray_env.py` | Bucket-into-tray task: random layouts, success check, scripted grasp, task text (real demos read it too) |
 | `scripts/record_scripted.py` | Scripted demos → LeRobot dataset |
 | `scripts/eval_policy.py` | Runs a trained LeRobot policy in the twin; success rate, optional videos |
 | `scripts/twin_bridge.py` | ROS 2 node: the real driver's `joint_commands` and `cmd_vel` → the twin's controllers |
-| `scripts/scripted_lift.py` | Scripted two-handed grasp, lift, hold and set-down (IK on the fixed fingertips). `--write-ready` re-solves the scene's `ready` keyframe, by joint name, after model or scene changes |
-| `test/test_sim.py` | Model checks: up to date with the URDF, at rest, driving, cameras, lift |
+| `test/test_sim.py` | Model checks: up to date with the URDF and `build_scene.py`, at rest, driving, cameras, scripted bucket into tray |
 | `urdf/xlerobot_mujoco.urdf.xacro` | Description + `<ros2_control>` block for `mujoco_ros2_control` |
 | `config/controllers.yaml` | Controller manager and controllers |
 | `config/twin_bridge.yaml` | LeRobot → twin joint mapping (signs, offsets, gripper range, side swap) |
@@ -124,14 +127,14 @@ Arguments:
 
 | Camera | Where | Vertical FOV |
 | --- | --- | --- |
-| `head` | RGB head camera in the URDF's `head_camera_link` (3 cm forward, at the lens), fixed 55° down | 70° (placeholder) |
-| `left_wrist`, `right_wrist` | RGB wrist cameras in the URDF's `Left_Arm_Camera` (`_L` arm) / `Right_Arm_Camera` (`_R` arm) frames, looking along the fingers | 70° (placeholder) |
+| `head` | RGB head camera in URDF's `head_camera_link` (3 cm forward, at the lens), fixed 57.5° down (`set_head.py --tilt 55` lands there: fitted to real camera) | 69° |
+| `left_wrist`, `right_wrist` | RGB wrist cameras in the URDF's `Left_Arm_Camera` (`_L` arm) / `Right_Arm_Camera` (`_R` arm) frames, looking along the fingers | 69° |
 
-The names match LeRobot's camera keys, so sim and real images line up. The field of view is the real cameras' measured 69° vertical (`RGB_FOVY` in `build_mjcf.py`; measurement in `docs/hardware.md`)
+Names match LeRobot's camera keys, so sim and real images line up. Field of view is the real cameras' measured 69° vertical (`RGB_FOVY` in `build_mjcf.py`, measurement in `docs/hardware.md`)
 
 ## Joints and units
 
-- **Names:** the URDF's (`Rotation_L` … `Jaw_R`); `_L` is the robot's left arm. The keyframe lists values in model joint order, so regenerate it with `scripted_lift.py --write-ready` after model changes
+- **Names:** the URDF's (`Rotation_L` … `Jaw_R`); `_L` is robot's left arm. The `rest` keyframe lists values in model joint order, so regenerate it with `build_scene.py` after model changes
 - **Units:** radians. Jaw: −0.37 is closed, positive opens; 0.9 is about 10 cm
 - **Zero pose:** at 0 both arms stretch straight forward (pan 0 = facing out over the wheels, which should match LeRobot's calibrated middle). Shoulder, elbow and wrist still need a per-joint offset from LeRobot's calibrated degrees; measure those with the real arms
 
