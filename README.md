@@ -50,6 +50,7 @@ Installed outside this repo (rosdep can't install these):
 | zed-ros2-wrapper | commit `37ec24d`, own workspace, Release build | ZED ROS 2 topics |
 | sllidar_ros2 | commit `3430009`, own workspace | RPLIDAR A2M12 |
 | foxglove-sdk | 0.25 (`pip`) | live view while recording (`record_real.sh --display_mode=foxglove`) |
+| eclipse-zenoh, msgpack | 1.10.2, 1.2.4 (`pip`; LeRobot's `remote` extra) | policies served from workstation GPU (`rollout_real.sh` with `INFERENCE=remote`) |
 
 Everything else (Nav2, docking, AprilTag, twist_mux, foxglove_bridge, ...) comes from the packages' `package.xml` through rosdep.
 Source order: `/opt/ros/jazzy`, the sllidar and ZED workspaces, then this repo.
