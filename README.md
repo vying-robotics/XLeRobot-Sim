@@ -1,6 +1,6 @@
 # Bimanual XLeRobot
 
-A 2-wheel XLeRobot project that drives to a work table with Nav2. Then, one arm holds a container open while the other places an object inside, using vision-language-action (VLA) policies (ACT, SmolVLA, GR00T N1.7) on a ROS2 stack.
+2-wheel XLeRobot project that drives to a work table with Nav2. Then, one arm holds a container open while the other places an object inside, using vision-language-action (VLA) policies (ACT, SmolVLA, GR00T N1.7, π0.5, MolmoAct2) on a ROS2 stack
 
 ## Layout
 
@@ -17,7 +17,7 @@ This repository is also the colcon workspace. Packages live in `src/`.
 | `src/xlerobot_teleop` | `leader_arms_publisher` (SO-101 leaders → `leader/joint_states`), `leader_follower` relay, `joy_teleop` gamepad control, `trajectory_macro` |
 | `src/xlerobot_policy` | Policy node: runs trained models, sends joint commands |
 | `src/xlerobot_tasks` | Task sequencer: navigate, dock, hold and place |
-| `training/` | LeRobot / GR00T training configs and scripts (not a ROS package) |
+| `training/` | LeRobot training, twin evaluation, real-robot rollout, and policy serving scripts (not ROS package) |
 | `tools/` | Robot setup tools (LeRobot, not ROS): `read_joints.py` (live joint angles, twin offsets), `calibrate_head.py`, `set_head.py`, `focus_camera.py`, `power_check.py` (servo current and voltage per board) |
 | `hardware/` | This robot's udev rules and LeRobot calibration (see its README before using them on another robot) |
 | `docs/` | Hardware notes and setup guides |
@@ -44,7 +44,7 @@ Installed outside this repo (rosdep can't install these):
 | --- | --- | --- |
 | JetPack | 7.2.0 (L4T 39.2.0), apt-pinned: 7.2.x upgrades pull in a newer CUDA / TensorRT | OS, CUDA 13.2 |
 | PyTorch | 2.14.1 + torchvision 0.29.1, `cu132` wheel index | policies on the GPU |
-| LeRobot | 0.7.0 (`dataset,feetech,smolvla,deepdiff-dep` extras) in system Python, + XLeRobot plugins (fork branch `bimanual-fixes`, see `training/README.md`) | arms, recording, policies |
+| LeRobot | 0.7.0 (`dataset,feetech,smolvla,deepdiff-dep` extras) in system Python, + XLeRobot plugins (fork branch `bimanual-fixes`, see `training/README.md`) installed editable (`pip install --user --break-system-packages -e`), so a `git pull` of fork takes effect. 2-wheel driver needs the fork's command hold (commit `cdbfcd4`) for `INFERENCE=remote` | arms, recording, policies |
 | ZED Link Duo driver | 1.5.0 for L4T 39.2.0 | GMSL2 capture card |
 | ZED SDK | 5.6.0 for L4T 39.2 (skip its Python packages: keeps numpy 2.2.6) | ZED X Mini cameras |
 | zed-ros2-wrapper | commit `37ec24d`, own workspace, Release build | ZED ROS 2 topics |
