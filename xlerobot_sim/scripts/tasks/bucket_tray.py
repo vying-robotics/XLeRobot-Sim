@@ -1,8 +1,12 @@
 """Bucket into tray: both grippers grip bucket wall from either side, lift it, and carry it into blue tray
 
 Scene mjcf/scene_bucket_tray.xml (scripts/build_scene.py --task bucket_tray), objects defined here.
-BucketTrayEnv adds episode layout and success check to the twin (twin.TwinEnv)
+BucketTrayEnv adds episode layout and success check to twin (twin.TwinEnv)
 ScriptedBucketTray plans scripted demonstrations for record_scripted.py
+
+Twin v9 variants (Spec: V9_LARGE, V9_SMALL; tasks/bucket_tray_v9.py, tasks/bucket_smalltray.py)
+    add bucket's hinged wire handle, logos and measured 43 g, and small blue tray.
+    Default V8 builds the v8 scene unchanged
 
 Grasp, carry, and place numbers come from first 10 real demos (local/xlerobot_bucket_tray),
     via twin's kinematics on recorded joint angles: 
@@ -11,6 +15,8 @@ Grasp, carry, and place numbers come from first 10 real demos (local/xlerobot_bu
 """
 
 import math
+from dataclasses import dataclass
+from itertools import pairwise
 
 import mujoco
 import numpy as np
@@ -39,6 +45,47 @@ BUCKET_X = TABLE_EDGE_X + 0.09   # center 9 cm from table edge, on centerline
 TRAY_OPEN_X, TRAY_OPEN_Y, TRAY_H, TRAY_LIP, TRAY_WALL = 0.259, 0.191, 0.030, 0.010, 0.002
 TRAY_X = TABLE_EDGE_X + 0.18 + (TRAY_OPEN_X + 2 * TRAY_LIP) / 2
 TRAY_RGBA = "0.042 0.236 0.484 1"  # matched to real head camera
+
+# --- Twin v9: bucket's wire handle and logos, measured 43 g; small blue tray ---------------------------------
+# Wire bail handle, aluminium (silver) 2 mm: wire ends sit in round holes in wall 7.9 cm above bucket bottom
+#   and leave wall at 90 deg for 0.4 cm, then wire turns 90 deg and runs straight 3.5 cm, then a half circle (not in legs' plane).
+#   Held out at 90 deg, widest wire-to-wall gap 2.35 cm (fits half circle's bend, handle_bend()).
+#   Hinged at pivots, falls to either side; folded completely, wire touches bucket wall
+HANDLE_Z, HANDLE_JUT, HANDLE_LEG, HANDLE_OUT_GAP, HANDLE_WIRE_R = 0.079, 0.004, 0.035, 0.0235, 0.001
+HANDLE_RGBA = "0.72 0.72 0.74 1"   # silver aluminium
+ALUMINIUM_DENSITY = 2700.0
+BUCKET_MASS_V9 = 0.043             # measured, handle included
+# Two logos, 5.1 x 5.4 cm, white print, front and back (90 deg from the pivots, which are on the sides);
+#   handle attaches above plane of logos' top edges: top edge assumed 0.6 cm below pivot height
+LOGO_W, LOGO_H, LOGO_Z = 0.051, 0.054, 0.046   # center height: top edge 7.3 cm, under 7.9 cm pivots
+LOGO_RGBA = "0.92 0.90 0.86 1"
+# Small blue tray: 24.4 x 18.2 x 2.4 cm outside, 1 cm flat lip all round -> opening 22.4 x 16.2 cm, 60 g (fixed in scene);
+#   placed like large tray (short side toward robot, lip's near edge 18 cm from table edge)
+SMALL_TRAY_OPEN_X, SMALL_TRAY_OPEN_Y, SMALL_TRAY_H = 0.224, 0.162, 0.024
+SMALL_TRAY_RGBA = "0.043 0.192 0.422 1"   # TRAY_RGBA scaled by head-camera ratio, small / large tray
+                                          #   (median sRGB 0.100 0.294 0.622 vs 0.098 0.361 0.714, first frames of real demos)
+
+
+@dataclass(frozen=True)
+class Spec:
+    """Scene variant: v8 bucket (default) or v9 bucket (handle, logos, 43 g, placed as in real demos), large or small tray"""
+    v9_bucket: bool = False
+    bucket_x: float = BUCKET_X
+    tray_open: tuple[float, float, float] = (TRAY_OPEN_X, TRAY_OPEN_Y, TRAY_H)
+    tray_rgba: str = TRAY_RGBA
+    tray_label: str = "Blue art tray"
+
+    @property
+    def tray_x(self) -> float:
+        """Tray center: lip's near edge 18 cm from table edge"""
+        return TABLE_EDGE_X + 0.18 + (self.tray_open[0] + 2 * TRAY_LIP) / 2
+
+
+V8 = Spec()
+BUCKET_X_V9 = TABLE_EDGE_X + 0.105   # real demos: bucket center 10.5 +- 0.6 cm from table edge (head camera)
+V9_LARGE = Spec(v9_bucket=True, bucket_x=BUCKET_X_V9)
+V9_SMALL = Spec(v9_bucket=True, bucket_x=BUCKET_X_V9, tray_open=(SMALL_TRAY_OPEN_X, SMALL_TRAY_OPEN_Y, SMALL_TRAY_H),
+                tray_rgba=SMALL_TRAY_RGBA, tray_label="Small blue tray")
 
 
 def quat_zy(yaw: float, tilt: float) -> str:
@@ -75,39 +122,154 @@ def bucket_geoms() -> tuple[list[str], float]:
     return geoms, volume
 
 
-def tray_geoms() -> list[str]:
-    hx, hy, t = TRAY_OPEN_X / 2, TRAY_OPEN_Y / 2, TRAY_WALL
+def tray_geoms(open_x: float = TRAY_OPEN_X, open_y: float = TRAY_OPEN_Y, tray_h: float = TRAY_H) -> list[str]:
+    hx, hy, t = open_x / 2, open_y / 2, TRAY_WALL
     g = [f'<geom name="tray_floor" type="box" size="{hx:.4f} {hy:.4f} {t / 2:.4f}" pos="0 0 {t / 2:.4f}"/>']
-    
-    for name, size, pos in (("near", (t / 2, hy + t, TRAY_H / 2), (-hx - t / 2, 0)), ("far", (t / 2, hy + t, TRAY_H / 2), (hx + t / 2, 0)),
-                            ("left", (hx, t / 2, TRAY_H / 2), (0, hy + t / 2)), ("right", (hx, t / 2, TRAY_H / 2), (0, -hy - t / 2))):
+
+    for name, size, pos in (("near", (t / 2, hy + t, tray_h / 2), (-hx - t / 2, 0)), ("far", (t / 2, hy + t, tray_h / 2), (hx + t / 2, 0)),
+                            ("left", (hx, t / 2, tray_h / 2), (0, hy + t / 2)), ("right", (hx, t / 2, tray_h / 2), (0, -hy - t / 2))):
         g.append(f'<geom name="tray_wall_{name}" type="box" size="{size[0]:.4f} {size[1]:.4f} {size[2]:.4f}" '
-                 f'pos="{pos[0]:.4f} {pos[1]:.4f} {TRAY_H / 2:.4f}"/>')
-    lx, ly = hx + TRAY_LIP / 2 + t, hy + TRAY_LIP / 2 + t   # flat 1 cm lip around the top
-    
+                 f'pos="{pos[0]:.4f} {pos[1]:.4f} {tray_h / 2:.4f}"/>')
+    lx, ly = hx + TRAY_LIP / 2 + t, hy + TRAY_LIP / 2 + t   # flat 1 cm lip around top
+
     for name, size, pos in (("near", (TRAY_LIP / 2, hy + TRAY_LIP + t, t / 2), (-lx, 0)), ("far", (TRAY_LIP / 2, hy + TRAY_LIP + t, t / 2), (lx, 0)),
                             ("left", (hx + t, TRAY_LIP / 2, t / 2), (0, ly)), ("right", (hx + t, TRAY_LIP / 2, t / 2), (0, -ly))):
         g.append(f'<geom name="tray_lip_{name}" type="box" size="{size[0]:.4f} {size[1]:.4f} {size[2]:.4f}" '
-                 f'pos="{pos[0]:.4f} {pos[1]:.4f} {TRAY_H - t / 2:.4f}"/>')
+                 f'pos="{pos[0]:.4f} {pos[1]:.4f} {tray_h - t / 2:.4f}"/>')
     return g
 
 
-def objects_xml() -> str:
+def bucket_radius(z: float) -> float:
+    """Outer wall radius at height z above bucket bottom"""
+    return BUCKET_BOTTOM_D / 2 + (BUCKET_TOP_D - BUCKET_BOTTOM_D) / 2 * z / BUCKET_H
+
+
+def handle_path(bend: float | None = None, arc_points: int = 16, pins: bool = False) -> list[tuple[float, float, float]]:
+    """Handle wire as (x, y, z) polyline in handle frame (upright: legs along z, pivots on y, origin midway between them):
+    straight legs from hinges, then a half circle between leg ends, bent out of legs' plane by `bend` toward +x
+    (pins: include wire ends through the wall holes).
+    Folded to the -x side the half circle wraps wall (about 180 deg); to the +x side it meets wall sooner"""
+    bend = handle_bend() if bend is None else bend
+    rp = bucket_radius(HANDLE_Z) + HANDLE_JUT
+    arc = []
+    for t in np.linspace(0.0, math.pi, arc_points + 1):
+        out = rp * math.sin(t)                                  # half circle of radius rp through both leg ends
+        arc.append((out * math.sin(bend), rp * math.cos(t), HANDLE_LEG + out * math.cos(bend)))
+    path = [(0.0, rp, 0.0), *arc, (0.0, -rp, 0.0)]
+    if pins:
+        r_in = bucket_radius(HANDLE_Z) - 2 * BUCKET_WALL   # wire end just inside the wall
+        path = [(0.0, r_in, 0.0), *path, (0.0, -r_in, 0.0)]
+    return path
+
+
+def wire_gaps(path: list[tuple[float, float, float]], phi: float) -> list[float]:
+    """Wire-to-wall gaps (m) of points along wire, handle turned phi (rad) from upright about pivot axis"""
+    gaps = []
+    for (x0, y0, z0), (x1, y1, z1) in pairwise(path):
+        for f in np.linspace(0, 1, 12):
+            x, y, z = x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, z0 + (z1 - z0) * f
+            wx, h = x * math.cos(phi) + z * math.sin(phi), HANDLE_Z - x * math.sin(phi) + z * math.cos(phi)
+            if 0.0 <= h <= BUCKET_H:
+                gaps.append(math.hypot(wx, y) - bucket_radius(h) - HANDLE_WIRE_R)
+    return gaps
+
+
+def handle_bend() -> float:
+    """Bend of half circle out of legs' plane fitted to measurement: held out at 90 deg, widest wire-to-wall gap 2.35 cm"""
+    lo, hi = 0.0, math.pi / 2
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        widest = max(wire_gaps(handle_path(mid), math.pi / 2))
+        lo, hi = (mid, hi) if widest > HANDLE_OUT_GAP else (lo, mid)
+    return (lo + hi) / 2
+
+
+def handle_fold(step_deg: float = 0.25) -> tuple[float, float]:
+    """Fold limits (rad, negative and positive side) where folded wire first meets wall
+    Joint range, since MuJoCo filters contacts between a body and its parent (bucket)"""
+    path, limits = handle_path(), []
+    for sign in (-1.0, 1.0):
+        last = sign * math.pi / 2
+        for deg in np.arange(90.0, 180.0, step_deg):
+            gaps = wire_gaps(path, sign * math.radians(deg))
+            if gaps and min(gaps) < 0.0:
+                break
+            last = sign * math.radians(deg)
+        limits.append(last)
+    return limits[0], limits[1]
+
+
+def handle_body(lower: float, upper: float) -> list[str]:
+    """Hinged handle, child body of bucket: lines for inside the bucket body"""
+    path, geoms = handle_path(pins=True), []
+    for k, (p0, p1) in enumerate(pairwise(path)):
+        geoms.append(f'<geom name="bucket_handle_{k}" type="capsule" size="{HANDLE_WIRE_R:.4f}" '
+                     f'fromto="{p0[0]:.5f} {p0[1]:.5f} {p0[2]:.5f} {p1[0]:.5f} {p1[1]:.5f} {p1[2]:.5f}"/>')
+    volume = math.pi * HANDLE_WIRE_R ** 2 * sum(math.dist(p0, p1) for p0, p1 in pairwise(path))
+    density = ALUMINIUM_DENSITY * volume / (volume + len(geoms) * 4 / 3 * math.pi * HANDLE_WIRE_R ** 3)   # capsule ends overlap
+    return [f'<body name="bucket_handle" pos="0 0 {HANDLE_Z:.4f}">',
+            (f'  <joint name="bucket_handle" type="hinge" axis="0 1 0" limited="true" range="{lower:.4f} {upper:.4f}" '
+             'damping="0.0005" frictionloss="0.0002" armature="0.00001"/>'),
+            *[f"  {g[:-2]} density=\"{density:.1f}\" rgba=\"{HANDLE_RGBA}\"/>" for g in geoms],
+            "</body>"]
+
+
+def handle_mass() -> float:
+    return ALUMINIUM_DENSITY * math.pi * HANDLE_WIRE_R ** 2 * sum(math.dist(a, b) for a, b in pairwise(handle_path(pins=True)))
+
+
+def logo_geoms(segments: int = 5) -> list[str]:
+    """Logos as thin visual-only panels following tapered wall, front and back (90 deg from the pivots)"""
+    r = bucket_radius(LOGO_Z) + 0.0004
+    taper = math.atan2((BUCKET_TOP_D - BUCKET_BOTTOM_D) / 2, BUCKET_H)
+    span = LOGO_W / r                                        # angle the logo covers
+    chord = 2 * r * math.sin(span / segments / 2) * 1.02
+    geoms = []
+    for side, center in (("front", 0.0), ("back", math.pi)):
+        for k in range(segments):
+            a = center - span / 2 + span * (k + 0.5) / segments
+            geoms.append(f'<geom name="bucket_logo_{side}_{k}" type="box" size="0.0002 {chord / 2:.4f} {LOGO_H / 2:.4f}" '
+                         f'pos="{r * math.cos(a):.5f} {r * math.sin(a):.5f} {LOGO_Z:.4f}" quat="{quat_zy(a, taper)}" '
+                         f'contype="0" conaffinity="0" density="0" rgba="{LOGO_RGBA}"/>')
+    return geoms
+
+
+def compiled_volume(geoms: list[str]) -> float:
+    """Volume of geoms as MuJoCo compiles them (mass at density 1)"""
+    body = "".join(f"{g[:-2]} density=\"1\"/>" for g in geoms)
+    m = mujoco.MjModel.from_xml_string(f'<mujoco><compiler angle="radian"/><worldbody><body><freejoint/>{body}'
+                                       "</body></worldbody></mujoco>")
+    return float(m.body_mass[1])
+
+
+def objects_xml(spec: Spec = V8) -> str:
     """The bucket (free body) and the tray (fixed; Env moves it per episode), for the worldbody"""
     bucket, volume = bucket_geoms()
-    density = BUCKET_MASS / volume
+    open_x, open_y, tray_h = spec.tray_open
+    extra = []
+    if spec.v9_bucket:
+        volume = compiled_volume(bucket)   # sizes as written (1.5 mm wall rounds to 1.6), so 43 g is what MuJoCo weighs
+        mass = BUCKET_MASS_V9 - handle_mass()
+        extra = [*logo_geoms(), *handle_body(*handle_fold())]
+    else:
+        mass = BUCKET_MASS
+    density = mass / volume
+    v9_note = (f", wire handle ({HANDLE_WIRE_R * 2000:.0f} mm, pivots {HANDLE_Z * 100:.1f} cm up, hinged) and "
+               f"{LOGO_W * 100:.1f} x {LOGO_H * 100:.1f} cm logos" if spec.v9_bucket else "")
     return "\n".join([
-        f"    <!-- Blue art tray, fixed; opening {TRAY_OPEN_X * 100:.1f} x {TRAY_OPEN_Y * 100:.1f} cm, {TRAY_H * 100:.0f} cm deep, "
+        f"    <!-- {spec.tray_label}, fixed; opening {open_x * 100:.1f} x {open_y * 100:.1f} cm, {tray_h * 100:.0f} cm deep, "
         f"{TRAY_LIP * 100:.0f} cm flat lip. Origin at floor underside -->",
-        f'    <body name="target_tray" pos="{TRAY_X:.4f} 0 {TABLE_TOP_Z}">',
-        *[f"      {g[:-2]} rgba=\"{TRAY_RGBA}\"/>" for g in tray_geoms()],
+        f'    <body name="target_tray" pos="{spec.tray_x:.4f} 0 {TABLE_TOP_Z}">',
+        *[f"      {g[:-2]} rgba=\"{spec.tray_rgba}\"/>" for g in tray_geoms(open_x, open_y, tray_h)],
         "    </body>",
         "",
         f"    <!-- Orange bucket: {BUCKET_H * 100:.1f} cm tall, {BUCKET_TOP_D * 100:.1f} cm across the top (+{BUCKET_LIP * 1000:.0f} mm lip), "
-        f"{BUCKET_BOTTOM_D * 100:.1f} cm across the bottom, {BUCKET_MASS * 1000:.0f} g. Origin at bottom centre -->",
-        f'    <body name="bucket" pos="{BUCKET_X:.4f} 0 {TABLE_TOP_Z}">',
+        f"{BUCKET_BOTTOM_D * 100:.1f} cm across the bottom, "
+        f"{(BUCKET_MASS_V9 if spec.v9_bucket else BUCKET_MASS) * 1000:.0f} g{v9_note}. Origin at bottom centre -->",
+        f'    <body name="bucket" pos="{spec.bucket_x:.4f} 0 {TABLE_TOP_Z}">',
         '      <freejoint name="bucket"/>',
         *[f"      {g[:-2]} density=\"{density:.1f}\" rgba=\"{BUCKET_RGBA}\"/>" for g in bucket],
+        *[f"      {g}" for g in extra],
         "    </body>",
     ])
 
@@ -146,24 +308,38 @@ SUCCESS_TILT_DEG = 12.0
 
 
 class BucketTrayEnv(TwinEnv):
+    scene, spec = SCENE, V8   # v9 tasks override both
+
     def __init__(self, render: bool = True):
-        super().__init__(SCENE, render)
+        super().__init__(self.scene, render)
         self.bucket_qadr = self.m.jnt_qposadr[self.m.joint("bucket").id]
         self.bucket_body = self.m.body("bucket").id
         self.tray_body = self.m.body("target_tray").id
         self.tray_home = self.m.body_pos[self.tray_body].copy()
         self.tray_home[1] = TRAY_Y
+        self.tray_open_hx, self.tray_open_hy = self.spec.tray_open[0] / 2, self.spec.tray_open[1] / 2
 
-        self.bucket_geoms = [g for g in range(self.m.ngeom) if self.m.geom_bodyid[g] == self.bucket_body]
+        names = {g: self.m.geom(g).name for g in range(self.m.ngeom)}
+        self.bucket_geoms = [g for g in range(self.m.ngeom)
+                             if self.m.geom_bodyid[g] == self.bucket_body and not names[g].startswith("bucket_logo")]
         self.tray_geoms = [g for g in range(self.m.ngeom) if self.m.geom_bodyid[g] == self.tray_body]
+        # v9: handle (own body, hinged) and logos, each recolored as its own group
+        self.handle_qadr, self.handle_limit, self.object_bodies = None, None, {self.bucket_body}
+        self.extra_groups = []
+        if self.spec.v9_bucket:
+            handle = self.m.joint("bucket_handle")
+            self.handle_qadr, self.handle_limit = self.m.jnt_qposadr[handle.id], self.m.jnt_range[handle.id].copy()
+            self.object_bodies.add(self.m.body("bucket_handle").id)
+            self.extra_groups = [[g for g in names if names[g].startswith("bucket_logo")],
+                                 [g for g in names if names[g].startswith("bucket_handle")]]
         robot_root = self.m.body_rootid[self.m.body("base_footprint").id]
         self.robot_bodies = {b for b in range(self.m.nbody) if self.m.body_rootid[b] == robot_root}
-        self.base_rgba = {g: self.m.geom_rgba[g].copy() for g in self.bucket_geoms + self.tray_geoms}
+        self.base_rgba = {g: self.m.geom_rgba[g].copy() for g in self.bucket_geoms + self.tray_geoms + [g for group in self.extra_groups for g in group]}
 
     def reset(self, rng: np.random.Generator) -> dict:
         """Real rest pose, bucket, and tray placed at random within hand-placement ranges. Returns layout"""
         self.reset_robot()
-        bx, by = BUCKET_X + rng.uniform(-BUCKET_JITTER, BUCKET_JITTER), rng.uniform(-BUCKET_JITTER, BUCKET_JITTER)
+        bx, by = self.spec.bucket_x + rng.uniform(-BUCKET_JITTER, BUCKET_JITTER), rng.uniform(-BUCKET_JITTER, BUCKET_JITTER)
         byaw = rng.uniform(0.0, 2 * math.pi)
         tx = self.tray_home[0] + rng.uniform(-TRAY_JITTER, TRAY_JITTER)
         ty = self.tray_home[1] + rng.uniform(-TRAY_JITTER, TRAY_JITTER)
@@ -173,25 +349,30 @@ class BucketTrayEnv(TwinEnv):
         self.m.body_quat[self.tray_body] = [math.cos(tyaw / 2), 0, 0, math.sin(tyaw / 2)]
         self.d.qpos[self.bucket_qadr:self.bucket_qadr + 7] = [bx, by, self.table_top, math.cos(byaw / 2), 0, 0, math.sin(byaw / 2)]
         place = (PLACE_X + rng.uniform(*PLACE_JITTER_X), ty + rng.uniform(*PLACE_JITTER_Y))
+        layout = {"bucket": (bx, by, byaw), "tray": (tx, ty, tyaw), "place": place}
+        if self.handle_qadr is not None:   # v9: handle folded down to either side (drawn last: v8 layouts unchanged)
+            side = float(rng.choice((-1.0, 1.0)))
+            self.d.qpos[self.handle_qadr] = self.handle_limit[1] if side > 0 else self.handle_limit[0]
+            layout["handle"] = side
 
         if twin.RANDOMIZE_APPEARANCE:
             seed = hash(tuple(round(float(v), 9) for v in (bx, by, byaw, tx, ty, tyaw)))
             self.randomize_appearance(np.random.default_rng(seed & 0xFFFFFFFF))
         self.settle()
-        return {"bucket": (bx, by, byaw), "tray": (tx, ty, tyaw), "place": place}
+        return layout
 
     def randomize_appearance(self, rng: np.random.Generator) -> None:
-        for group in (self.bucket_geoms, self.tray_geoms):   # one shade per object
+        for group in (self.bucket_geoms, self.tray_geoms, *self.extra_groups):   # one shade per object
             shade = self.vary(self.base_rgba[group[0]], rng)
             for g in group:
                 self.m.geom_rgba[g] = shade
         self.randomize_table_and_lights(rng)
 
     def touching_bucket(self) -> bool:
-        """Any robot geom in contact with the bucket"""
+        """Any robot geom in contact with bucket (or its handle)"""
         for c in self.d.contact[:self.d.ncon]:
             a, b = self.m.geom_bodyid[c.geom1], self.m.geom_bodyid[c.geom2]
-            if (a == self.bucket_body and b in self.robot_bodies) or (b == self.bucket_body and a in self.robot_bodies):
+            if (a in self.object_bodies and b in self.robot_bodies) or (b in self.object_bodies and a in self.robot_bodies):
                 return True
         return False
 
@@ -201,7 +382,7 @@ class BucketTrayEnv(TwinEnv):
         local = trot.T @ (pos - tpos)
         
         tilt = math.degrees(math.acos(min(1.0, float(rot[2, 2]))))
-        inside = abs(local[0]) < TRAY_OPEN_HX - BUCKET_R_BOTTOM and abs(local[1]) < TRAY_OPEN_HY - BUCKET_R_BOTTOM
+        inside = abs(local[0]) < self.tray_open_hx - BUCKET_R_BOTTOM and abs(local[1]) < self.tray_open_hy - BUCKET_R_BOTTOM
         resting = abs(local[2] - TRAY_FLOOR) < 0.01
         released = not self.touching_bucket()
 
@@ -244,7 +425,7 @@ class ScriptedBucketTray:
 
             for k, (chain, side) in enumerate((("L", 1.0), ("R", -1.0))):
                 tip = np.array([center[0], center[1] + side * TIP_R, top + h])
-                open_dir = np.array([0.0, -side, 0.0])     # moving fin toward axis: inside the bucket
+                open_dir = np.array([0.0, -side, 0.0])     # moving fin toward axis: inside bucket
                 finger = FINGER_DIR_TRAY if name in OVER_TRAY else FINGER_DIR
 
                 q[chain], err = self.arms.solve(chain, tip, q[chain], open_dir=open_dir, finger_dir=finger)
@@ -256,4 +437,4 @@ class ScriptedBucketTray:
         return plan
 
 
-Env, Script = BucketTrayEnv, ScriptedBucketTray   # names the task registry uses
+Env, Script = BucketTrayEnv, ScriptedBucketTray   # names task registry uses

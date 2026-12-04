@@ -80,6 +80,16 @@ Bucket center 9 cm from table edge (±2 cm, any rotation), blue tray beyond it (
 
 Numbers from real demos (`scripts/tasks/bucket_tray.py`). The tray-onto-pad task (sims v1–v7) is in git tag `sim-v7-tray`.
 
+**Twin v9 (Dec 3):** two more tasks with the same instruction; `bucket_tray` stays the v8 twin (E2 sim demos, E3 scores and offset sweep used it):
+
+| Task | Bucket | Tray | Scripted success (40 layouts) |
+| --- | --- | --- | --- |
+| `bucket_tray` (v8) | No handle, 32 g, center 9 cm from table edge | Blue art tray, opening 25.9 × 19.1 × 3 cm | 40/40 |
+| `bucket_tray_v9` | Hinged 2 mm wire handle (wire ends in round holes 7.9 cm up, no lug: the wire leaves the wall at 90° for 0.4 cm, turns 90°, straight 3.5 cm, then a half circle bent 53° out of the legs' plane so the widest wire-to-wall gap is 2.35 cm with the handle out at 90°; folds against the wall to 178° on one side, 120° on the other, side at random), two 5.1 × 5.4 cm white logos front and back (pivots on the sides, above the logos' top edges), 43 g, center 10.5 cm from table edge (real demos) | Same | 39/40 |
+| `bucket_smalltray` | Same as v9 | Small blue tray, 24.4 × 18.2 × 2.4 cm outside (opening 22.4 × 16.2 cm), color from real head camera | 40/40 |
+
+With the bucket at 9 cm (and a first, flat handle model), 37/40 and 36/40: tilted placements.
+
 In `lerobot` conda env (`--task <name>` picks another task; default `bucket_tray`):
 
 ```bash
@@ -111,7 +121,8 @@ Arguments:
 | `scripts/twin.py` | Twin in LeRobot units: joint mapping, real robot's features, rest pose, appearance randomization, base environment |
 | `scripts/twin_ik.py` | IK on the fixed fingertips, for scripted demos |
 | `scripts/tasks/` | One module per task, picked by name (`--task`): `INSTRUCTION` (real demos read it too), `objects_xml()`, `Env` (random layouts, success), `Script` (scripted demos, optional). New task: add `tasks/<name>.py`, list it in `tasks/__init__.py`, run `build_scene.py --task <name>` |
-| `scripts/tasks/bucket_tray.py` | Bucket into tray: bucket and tray, layouts, success check, scripted two-handed grasp |
+| `scripts/tasks/bucket_tray.py` | Bucket into tray: bucket and tray, layouts, success check, scripted two-handed grasp; `Spec` variants V8 (default), V9_LARGE, V9_SMALL |
+| `scripts/tasks/bucket_tray_v9.py`, `bucket_smalltray.py` | Twin v9 tasks: v9 bucket into large or small tray (`bucket_tray.py` with V9_LARGE / V9_SMALL) |
 | `scripts/record_scripted.py` | Scripted demos → LeRobot dataset |
 | `scripts/eval_policy.py` | Runs a trained LeRobot policy in the twin; success rate, optional videos |
 | `scripts/twin_bridge.py` | ROS 2 node: the real driver's `joint_commands` and `cmd_vel` → the twin's controllers |

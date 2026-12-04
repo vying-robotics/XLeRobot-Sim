@@ -14,7 +14,7 @@ Add a task: write tasks/<name>.py with those, add <name> to NAMES, run build_sce
 
 import importlib
 
-NAMES = ("bucket_tray",)
+NAMES = ("bucket_tray", "bucket_tray_v9", "bucket_smalltray")   # v9: handle, logos, 43 g; small tray
 ALIASES = {"bucket": "bucket_tray"}   # earlier name, still used by older run scripts
 
 
