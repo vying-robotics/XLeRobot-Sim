@@ -48,16 +48,18 @@ TRAY_RGBA = "0.042 0.236 0.484 1"  # matched to real head camera
 
 # --- Twin v9: bucket's wire handle and logos, measured 43 g; small blue tray ---------------------------------
 # Wire bail handle, aluminium (silver) 2 mm: wire ends sit in round holes in wall 7.9 cm above bucket bottom
-#   and leave wall at 90 deg for 0.4 cm, then wire turns 90 deg and runs straight 3.5 cm, then a half circle (not in legs' plane).
-#   Held out at 90 deg, widest wire-to-wall gap 2.35 cm (fits half circle's bend, handle_bend()).
+#   and leave wall at 90 deg for 0.4 cm, then wire turns 90 deg and runs straight 3.5 cm, then an arch between leg ends.
+#   Upright, top of wire 13.85 cm above bucket bottom (measured):
+#       a half circle as wide as the pivots would stand 15.7 cm, so arch is a half ellipse rising to measured top.
+#   Held out at 90 deg, widest wire-to-wall gap measured 2.35 cm (twin: ~1.9 cm with measured top).
 #   Hinged at pivots, falls to either side; folded completely, wire touches bucket wall
-HANDLE_Z, HANDLE_JUT, HANDLE_LEG, HANDLE_OUT_GAP, HANDLE_WIRE_R = 0.079, 0.004, 0.035, 0.0235, 0.001
+HANDLE_Z, HANDLE_JUT, HANDLE_LEG, HANDLE_TOP, HANDLE_WIRE_R = 0.079, 0.004, 0.035, 0.1385, 0.001
 HANDLE_RGBA = "0.72 0.72 0.74 1"   # silver aluminium
 ALUMINIUM_DENSITY = 2700.0
 BUCKET_MASS_V9 = 0.043             # measured, handle included
 # Two logos, 5.1 x 5.4 cm, white print, front and back (90 deg from the pivots, which are on the sides);
 #   handle attaches above plane of logos' top edges: top edge assumed 0.6 cm below pivot height
-LOGO_W, LOGO_H, LOGO_Z = 0.051, 0.054, 0.046   # center height: top edge 7.3 cm, under 7.9 cm pivots
+LOGO_W, LOGO_H, LOGO_Z = 0.051, 0.054, 0.0345   # center height: top edge 6.15 cm, under 7.9 cm pivots
 LOGO_RGBA = "0.92 0.90 0.86 1"
 # Small blue tray: 24.4 x 18.2 x 2.4 cm outside, 1 cm flat lip all round -> opening 22.4 x 16.2 cm, 60 g (fixed in scene);
 #   placed like large tray (short side toward robot, lip's near edge 18 cm from table edge)
@@ -144,17 +146,15 @@ def bucket_radius(z: float) -> float:
     return BUCKET_BOTTOM_D / 2 + (BUCKET_TOP_D - BUCKET_BOTTOM_D) / 2 * z / BUCKET_H
 
 
-def handle_path(bend: float | None = None, arc_points: int = 16, pins: bool = False) -> list[tuple[float, float, float]]:
-    """Handle wire as (x, y, z) polyline in handle frame (upright: legs along z, pivots on y, origin midway between them):
-    straight legs from hinges, then a half circle between leg ends, bent out of legs' plane by `bend` toward +x
-    (pins: include wire ends through the wall holes).
-    Folded to the -x side the half circle wraps wall (about 180 deg); to the +x side it meets wall sooner"""
-    bend = handle_bend() if bend is None else bend
+def handle_path(arc_points: int = 16, pins: bool = False) -> list[tuple[float, float, float]]:
+    """Handle wire as (x, y, z) polyline in handle frame (upright: legs along z, pivots on y, origin midway between them).
+
+    Straight legs from hinges, then a half-ellipse arch between leg ends rising to measured top, all in x = 0 plane
+    (pins: include wire ends through bucket wall).
+    """
     rp = bucket_radius(HANDLE_Z) + HANDLE_JUT
-    arc = []
-    for t in np.linspace(0.0, math.pi, arc_points + 1):
-        out = rp * math.sin(t)                                  # half circle of radius rp through both leg ends
-        arc.append((out * math.sin(bend), rp * math.cos(t), HANDLE_LEG + out * math.cos(bend)))
+    rise = HANDLE_TOP - HANDLE_WIRE_R - HANDLE_Z - HANDLE_LEG   # arch height above leg ends (wire centerline)
+    arc = [(0.0, rp * math.cos(t), HANDLE_LEG + rise * math.sin(t)) for t in np.linspace(0.0, math.pi, arc_points + 1)]
     path = [(0.0, rp, 0.0), *arc, (0.0, -rp, 0.0)]
     if pins:
         r_in = bucket_radius(HANDLE_Z) - 2 * BUCKET_WALL   # wire end just inside the wall
@@ -172,16 +172,6 @@ def wire_gaps(path: list[tuple[float, float, float]], phi: float) -> list[float]
             if 0.0 <= h <= BUCKET_H:
                 gaps.append(math.hypot(wx, y) - bucket_radius(h) - HANDLE_WIRE_R)
     return gaps
-
-
-def handle_bend() -> float:
-    """Bend of half circle out of legs' plane fitted to measurement: held out at 90 deg, widest wire-to-wall gap 2.35 cm"""
-    lo, hi = 0.0, math.pi / 2
-    for _ in range(40):
-        mid = (lo + hi) / 2
-        widest = max(wire_gaps(handle_path(mid), math.pi / 2))
-        lo, hi = (mid, hi) if widest > HANDLE_OUT_GAP else (lo, mid)
-    return (lo + hi) / 2
 
 
 def handle_fold(step_deg: float = 0.25) -> tuple[float, float]:
