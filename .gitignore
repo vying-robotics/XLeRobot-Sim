@@ -30,3 +30,4 @@ wandb/
 
 # LibreOffice lock files
 .~lock.*#
+.ruff_cache/
