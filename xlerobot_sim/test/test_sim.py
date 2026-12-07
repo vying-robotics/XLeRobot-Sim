@@ -95,7 +95,7 @@ def test_base_follows_velocity_commands(forward, turn):
     m = floor_model()
     d = mujoco.MjData(m)
     # Wheel speeds the way diff_drive_controller mixes them (measured radius and separation)
-    radius, separation = 0.062, 0.505
+    radius, separation = 0.062, 0.51
     d.ctrl[m.actuator("left_wheel_joint").id] = (forward - turn * separation / 2) / radius
     d.ctrl[m.actuator("right_wheel_joint").id] = (forward + turn * separation / 2) / radius
     for _ in range(1500):  # 3 s

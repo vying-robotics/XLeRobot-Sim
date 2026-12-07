@@ -31,7 +31,7 @@ diff_drive_controller:
     type: diff_drive_controller/DiffDriveController
     left_wheel_names: [left_wheel_joint]
     right_wheel_names: [right_wheel_joint]
-    wheel_separation: 0.505
+    wheel_separation: 0.51
     wheel_radius: 0.062
     base_frame_id: base_footprint
     odom_frame_id: odom
