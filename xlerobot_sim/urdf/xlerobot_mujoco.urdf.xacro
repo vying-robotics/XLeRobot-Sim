@@ -9,5 +9,6 @@
   <xacro:include filename="$(find xlerobot_description)/urdf/xlerobot.urdf.xacro"/>
   <xacro:include filename="$(find xlerobot_description)/urdf/xlerobot_ros2_control.xacro"/>
 
-  <xacro:xlerobot_ros2_control hardware="mujoco" task="$(arg task)" headless="$(arg headless)"/>
+  <xacro:xlerobot_ros2_control hardware="mujoco" mujoco_model="$(find xlerobot_sim)/mjcf/scene_$(arg task).xml"
+                              headless="$(arg headless)"/>
 </robot>

@@ -39,7 +39,7 @@ Launch file starts `robot_state_publisher`, MuJoCo with `MujocoSystemInterface` 
 | Controller | Interface |
 | --- | --- |
 | `joint_state_broadcaster` | `/joint_states` (arms, wheels) |
-| `arms_controller` | Position targets for the 12 arm joints on `/arms_controller/commands` (`std_msgs/Float64MultiArray`, in the order of `config/controllers.yaml`) |
+| `arms_controller` | Position targets for the 12 arm joints on `/arms_controller/commands` (`std_msgs/Float64MultiArray`, in the order of `xlerobot_hardware/config/controllers.yaml`) |
 | `diff_drive_controller` | `/diff_drive_controller/cmd_vel` (`geometry_msgs/TwistStamped`), odometry on `/diff_drive_controller/odom` and the `odom` → `base_footprint` transform. Measured wheel radius and separation |
 
 The head isn't under ros2_control: its servos are disconnected on the robot, and the sim holds it at 0.
@@ -65,7 +65,7 @@ ros2 topic pub --once /arms_controller/commands std_msgs/msg/Float64MultiArray "
 ros2 launch xlerobot_bringup leader_follower.launch.py use_driver:=false
 ```
 
-`config/twin_bridge.yaml` maps LeRobot's joints onto the twin: per joint, twin angle = sign × LeRobot angle + offset, and the gripper's 0–1 opening onto the jaw angle. The defaults (sign 1, offset 0) assume LeRobot's calibrated zero is the twin's zero pose (arms straight forward); measure the real offsets once the arms are calibrated. `swap_sides: true` if LeRobot's `left_arm` is the robot's right arm. The base stops 0.25 s after the last `cmd_vel`, like the driver.
+`xlerobot_hardware/config/twin_bridge.yaml` maps LeRobot's joints onto twin: per joint, twin angle = sign × LeRobot angle + offset, and gripper's 0–1 opening onto the jaw angle. The defaults (sign 1, offset 0) assume LeRobot's calibrated zero is the twin's zero pose (arms straight forward); measure the real offsets once the arms are calibrated. `swap_sides: true` if LeRobot's `left_arm` is the robot's right arm. The base stops 0.25 s after the last `cmd_vel`, like the driver.
 
 `urdf/xlerobot_mujoco.urdf.xacro` is the description plus the `<ros2_control>` block; the plugin drives each listed joint through the MJCF actuator with the same name. The plugin bundles MuJoCo 3.12, so the generator writes actuators that MuJoCo 3 can read.
 
@@ -98,7 +98,7 @@ python scripts/eval_policy.py --policy <run>/checkpoints/last/pretrained_model -
 
 Dataset has real robot's LeRobot features (`xlerobot_2wheels`, degrees, no head): `observation.state` / `action` with 12 arm joints plus `x.vel` / `theta.vel`, and `head`, `left_wrist`, `right_wrist` images at 640 × 480, 30 fps.
 
-So sim and real recordings train together. Twin angles map to LeRobot units through `config/twin_bridge.yaml`, same mapping as `twin_bridge`. Only episodes where script succeeds are saved. Evaluation uses a different seed range than recording, and only layouts script can reach. 
+So sim and real recordings train together. Twin angles map to LeRobot units through `xlerobot_hardware/config/twin_bridge.yaml`, same mapping as `twin_bridge`. Only episodes where script succeeds are saved. Evaluation uses a different seed range than recording, and only layouts script can reach.
 
 Arguments:
 - `--video` saves an MP4 per episode (head camera, with both wrist cameras on the right), named by result
@@ -122,11 +122,8 @@ Arguments:
 | `scripts/tasks/bucket_tray_v9.py`, `bucket_smalltray.py` | Twin v9 tasks: v9 bucket into large or small tray (`bucket_tray.py` with V9_LARGE / V9_SMALL) |
 | `scripts/record_scripted.py` | Scripted demos → LeRobot dataset |
 | `scripts/eval_policy.py` | Runs a trained LeRobot policy in the twin; success rate, optional videos |
-| `scripts/twin_bridge.py` | ROS 2 node: the real driver's `joint_commands` and `cmd_vel` → the twin's controllers |
 | `test/test_sim.py` | Model checks: up to date with URDF and `build_scene.py`; per task: at rest, cameras, scripted demos; driving |
 | `urdf/xlerobot_mujoco.urdf.xacro` | Description + `<ros2_control>` block for `mujoco_ros2_control` |
-| `config/controllers.yaml` | Controller manager and controllers |
-| `config/twin_bridge.yaml` | LeRobot → twin joint mapping (signs, offsets, gripper range, side swap) |
 | `launch/sim.launch.py` | The twin under ros2_control |
 | `meshes` | Link to `xlerobot_description`'s meshes (the MJCF's mesh folder) |
 

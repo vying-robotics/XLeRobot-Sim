@@ -19,7 +19,8 @@ from launch_ros.substitutions import FindPackageShare
 def generate_launch_description():
     headless = LaunchConfiguration("headless")
     sim_share = FindPackageShare("xlerobot_sim")
-    controllers_file = PathJoinSubstitution([sim_share, "config", "controllers.yaml"])
+    hardware_share = FindPackageShare("xlerobot_hardware")
+    controllers_file = PathJoinSubstitution([hardware_share, "config", "controllers.yaml"])
     controllers = ParameterFile(controllers_file)
 
     robot_description = ParameterValue(
@@ -61,9 +62,9 @@ def generate_launch_description():
         ),
         *spawners,
         Node(
-            package="xlerobot_sim",
+            package="xlerobot_hardware",
             executable="twin_bridge.py",
-            parameters=[PathJoinSubstitution([sim_share, "config", "twin_bridge.yaml"]), {"use_sim_time": True}],
+            parameters=[PathJoinSubstitution([hardware_share, "config", "twin_bridge.yaml"]), {"use_sim_time": True}],
             output="screen",
             condition=IfCondition(LaunchConfiguration("bridge")),
         ),

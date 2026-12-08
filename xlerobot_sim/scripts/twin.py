@@ -14,7 +14,7 @@ import numpy as np
 import yaml
 
 PKG = Path(__file__).resolve().parents[1]
-BRIDGE_CONFIG = PKG / "config" / "twin_bridge.yaml"
+BRIDGE_CONFIG = PKG.parent / "xlerobot_hardware" / "config" / "twin_bridge.yaml"
 
 FPS = 30
 CAMERAS = ("head", "left_wrist", "right_wrist")

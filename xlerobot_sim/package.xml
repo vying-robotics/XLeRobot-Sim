@@ -10,7 +10,8 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <!-- Meshes come from xlerobot_description. The scripts need mujoco (and xacro) from pip. -->
-  <depend>xlerobot_description</depend>
+  <depend>xlerobot_description</depend>           <!-- URDF, meshes -->
+  <exec_depend>xlerobot_hardware</exec_depend>    <!-- controllers.yaml, twin_bridge.yaml (joint map), twin_bridge.py -->
 
   <exec_depend>mujoco_ros2_control</exec_depend>
   <exec_depend>controller_manager</exec_depend>
