@@ -30,7 +30,9 @@ def add_rest_keyframe(xml: str) -> str:
     ROS 2 sim (mujoco_ros2_control, urdf/xlerobot_mujoco.urdf.xacro) starts from it"""
     import mujoco
     import numpy as np
+    import paths
     from twin import TWIN_JOINTS, LeRobotMapping, REST_POSE
+    paths.ensure_meshes_link()
     tmp = MJCF / ".build_scene.xml"   # compiled next to xlerobot.xml so include resolves
     tmp.write_text(xml)
 

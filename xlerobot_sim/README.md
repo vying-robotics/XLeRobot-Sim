@@ -125,7 +125,9 @@ Arguments:
 | `test/test_sim.py` | Model checks: up to date with URDF and `build_scene.py`; per task: at rest, cameras, scripted demos; driving |
 | `urdf/xlerobot_mujoco.urdf.xacro` | Description + `<ros2_control>` block for `mujoco_ros2_control` |
 | `launch/sim.launch.py` | The twin under ros2_control |
-| `meshes` | Link to `xlerobot_description`'s meshes (the MJCF's mesh folder) |
+| `meshes` | Link to `xlerobot_description`'s meshes (the MJCF's mesh folder); made on demand by `scripts/paths.py`, git-ignored |
+| `scripts/paths.py` | Finds `xlerobot_description` and `xlerobot_hardware` (`<NAME>_DIR` variable, the workspace around this package, or the ament index) |
+| `config/cameras/<camera>.yaml` | Real cameras' intrinsics (ChArUco, `camera/calibrate_camera.py`), used for the twin's cameras |
 
 ## What the generator adds to the URDF import
 
@@ -159,6 +161,8 @@ Names match LeRobot's camera keys, so sim and real images line up. Field of view
 MUJOCO_GL=egl python -m pytest -q test/
 ```
 
+Scripts read the URDF and meshes from `xlerobot_description` and the joint map from `xlerobot_hardware` (platform repo): checked out in the same workspace they're found by themselves; elsewhere set `XLEROBOT_DESCRIPTION_DIR` / `XLEROBOT_HARDWARE_DIR` or source ROS
+
 ## Installed copy
 
-`colcon build` installs `mjcf/`, `urdf/`, `config/` and `launch/` to `share/xlerobot_sim`, and links `share/xlerobot_sim/meshes` to the installed `xlerobot_description` meshes, so the installed model loads with or without `--merge-install`
+`colcon build` installs `mjcf/`, `urdf/` and `launch/` to `share/xlerobot_sim`, and links `share/xlerobot_sim/meshes` to installed `xlerobot_description` meshes, so the installed model loads with or without `--merge-install`

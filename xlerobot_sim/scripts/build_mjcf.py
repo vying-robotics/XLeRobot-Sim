@@ -21,12 +21,13 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
+import paths
 import xacro
 
 PKG = Path(__file__).resolve().parents[1]
-XACRO_FILE = PKG.parent / "xlerobot_description" / "urdf" / "xlerobot.urdf.xacro"
-DESCRIPTION_MESHES = PKG.parent / "xlerobot_description" / "meshes"
-CALIBRATION = PKG.parents[1] / "hardware" / "calibration" / "cameras"
+XACRO_FILE = paths.package_dir("xlerobot_description") / "urdf" / "xlerobot.urdf.xacro"
+DESCRIPTION_MESHES = paths.package_dir("xlerobot_description") / "meshes"
+CALIBRATION = PKG / "config" / "cameras"   # the real cameras' intrinsics (tools: calibrate_camera.py)
 OUT_FILE = PKG / "mjcf" / "xlerobot.xml"
 # Relative to mjcf/: the package's meshes link points to xlerobot_description's meshes, in the source tree and
 # when installed
@@ -113,6 +114,7 @@ def body_and_world(spec):
 
 
 def build() -> tuple[str, str]:
+    paths.ensure_meshes_link()
     """Return the generated MJCF text and a one-line summary."""
     cwd = os.getcwd()
     os.chdir(OUT_FILE.parent)  # MESHDIR is relative to the output directory
@@ -347,7 +349,7 @@ WRIST_CAMERA_QUAT = [0.629597, -0.215208, -0.736814, -0.119997]
 
 
 def camera_intrinsics(cam, name: str) -> None:
-    """Calibrated pinhole intrinsics (hardware/calibration/cameras/<name>.yaml, ChArUco, 640x480) on a MuJoCo camera
+    """Calibrated pinhole intrinsics (config/cameras/<name>.yaml, ChArUco, 640x480) on a MuJoCo camera
     MuJoCo renders optical axis at the image centre minus principal, so principal = centre - (cx, cy) (OpenCV)"""
     import yaml
     calib = yaml.safe_load((CALIBRATION / f"{name}.yaml").read_text())

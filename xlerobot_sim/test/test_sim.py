@@ -15,6 +15,9 @@ import pytest
 PKG = Path(__file__).resolve().parents[1]
 MJCF = PKG / "mjcf"
 sys.path.insert(0, str(PKG / "scripts"))   # scripts import each other by name
+import paths
+
+paths.ensure_meshes_link()   # MJCF loads ../meshes (link to xlerobot_description's)
 ARM_JOINTS = [f"{j}_{s}" for s in "LR" for j in ("Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll", "Jaw")]
 
 import tasks  # noqa: E402  (scripts/tasks)

@@ -11,10 +11,11 @@ from pathlib import Path
 
 import mujoco
 import numpy as np
+import paths
 import yaml
 
 PKG = Path(__file__).resolve().parents[1]
-BRIDGE_CONFIG = PKG.parent / "xlerobot_hardware" / "config" / "twin_bridge.yaml"
+BRIDGE_CONFIG = paths.package_dir("xlerobot_hardware") / "config" / "twin_bridge.yaml"
 
 FPS = 30
 CAMERAS = ("head", "left_wrist", "right_wrist")
@@ -94,6 +95,7 @@ class TwinEnv:
     A task subclass adds reset(rng) -> layout dict, success() -> (ok, info) and its objects' appearance"""
 
     def __init__(self, scene: Path, render: bool = True):
+        paths.ensure_meshes_link()
         self.m = mujoco.MjModel.from_xml_path(str(scene))
         self.d = mujoco.MjData(self.m)
         self.map = LeRobotMapping()
