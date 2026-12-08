@@ -8,7 +8,7 @@ Uses the `lerobot` conda env (MuJoCo 4.0.1 and `xacro` from pip; no ROS needed):
 
 ```bash
 source ~/anaconda3/etc/profile.d/conda.sh && conda activate lerobot
-cd src/xlerobot_sim
+cd xlerobot_sim
 python -m mujoco.viewer --mjcf=mjcf/scene_bucket_tray.xml   # interactive
 python scripts/record_scripted.py --view                    # watch scripted episodes
 ```
@@ -90,7 +90,7 @@ With the bucket at 9 cm (and a first, flat handle model), 37/40 and 36/40: tilte
 In `lerobot` conda env (`--task <name>` picks another task; default `bucket_tray`):
 
 ```bash
-cd src/xlerobot_sim
+cd xlerobot_sim
 python scripts/record_scripted.py --episodes 200 --repo-id local/xlerobot_sim_bucket_tray # --view to watch instead
 lerobot-train --dataset.repo_id=local/xlerobot_sim_bucket_tray --policy.type=act ...      # flags: training/README.md
 python scripts/eval_policy.py --policy <run>/checkpoints/last/pretrained_model --episodes 20 [--video <folder>] [--view] [--temporal-ensemble 0.01] [--n-action-steps N] [--rename-map JSON]

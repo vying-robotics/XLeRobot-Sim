@@ -1,81 +1,44 @@
-# Bimanual XLeRobot
+# xlerobot-sim
 
-2-wheel XLeRobot project that drives to a work table with Nav2. Then, one arm holds a container open while the other places an object inside, using vision-language-action (VLA) policies (ACT, SmolVLA, GR00T N1.7, π0.5, MolmoAct2) on a ROS2 stack
+MuJoCo twin of the 2-wheel XLeRobot, generated from [xlerobot-ros2](https://gitlab.com/vying/xlerobot-ros2)'s URDF.
+It has table scenes per task, with head and wrist cameras matched to the real ones (`config/cameras/`). It records
+scripted two-handed demos as LeRobot datasets and evaluates trained policies. It runs standalone in Python, or under
+ros2_control (`mujoco_ros2_control`) with the same controllers as the real robot.
 
-## Layout
+**Needs xlerobot-ros2:**
+- `xlerobot_description`, for the URDF and meshes;
+- `xlerobot_hardware`, for the controllers, the joint map and the twin bridge.
 
-This repository is also the colcon workspace. Packages live in `src/`.
+The scripts find these packages in this order (`scripts/paths.py`):
+1. a `<NAME>_DIR` environment variable, such as `XLEROBOT_DESCRIPTION_DIR`;
+2. the workspace around this repo;
+3. the ament index.
 
-| Path | Contents |
+| Path (in `xlerobot_sim/`) | Contents |
 | --- | --- |
-| `src/xlerobot_description` | URDF/xacro with cameras; **ros2_control** |
-| `src/xlerobot_bringup` | Launch files and configs: `leader_follower.launch.py`; driver and twist_mux configs |
-| `src/xlerobot_driver` | ROS 2 driver owning both servo boards through LeRobot: `joint_states`, `joint_commands`, `joint_trajectory`, `cmd_vel` (adapted from [XLeRobot-ROS2](https://github.com/Raibek885/XLeRobot-ROS2)) |
-| `src/xlerobot_navigation` | Odometry, mapping, Nav2 configuration |
-| `src/xlerobot_ui` | Operator UI: Foxglove bridge launch + layout (map, cameras, teleop, skill buttons) |
-| `src/xlerobot_sim` | MuJoCo twin generated from the URDF: work table with a box, head and wrist cameras, scripted two-handed lift. Runs standalone in Python or under **ros2_control** (`mujoco_ros2_control`: `sim.launch.py`, arm and diff-drive controllers) |
-| `src/xlerobot_teleop` | `leader_arms_publisher` (SO-101 leaders → `leader/joint_states`), `leader_follower` relay |
-| `src/xlerobot_policy` | Policy node: runs trained models, sends joint commands |
-| `src/xlerobot_tasks` | Task sequencer: navigate, dock, hold and place |
-| `training/` | LeRobot training, twin evaluation, real-robot rollout, and policy serving scripts (not ROS package) |
-| `tools/` | Robot setup tools (LeRobot, not ROS): `read_joints.py` (live joint angles, twin offsets), `calibrate_head.py`, `set_head.py`, `focus_camera.py`, `power_check.py` (servo current and voltage per board) |
-| `hardware/` | This robot's udev rules and LeRobot calibration (see its README before using them on another robot) |
-| `docs/` | Hardware notes and setup guides |
-| `docker/` | Jazzy dev container for the workstation |
+| `scripts/build_mjcf.py` | URDF → MJCF (`mjcf/xlerobot.xml`), cameras placed as on the robot |
+| `scripts/tasks/` | Task registry: `bucket_tray` (v8), `bucket_tray_v9` (handle, logos, 43 g), `bucket_smalltray`. Each task has scene objects, an environment, a scripted demo and its `INSTRUCTION` |
+| `scripts/build_scene.py` | Task scene → `mjcf/scene_<task>.xml` |
+| `scripts/record_scripted.py`, `scripts/eval_policy.py` | Scripted demos → LeRobot dataset; a policy's success rate in the twin |
+| `scripts/twin.py`, `scripts/twin_ik.py` | The twin as a Python environment; IK for scripted motions |
+| `launch/sim.launch.py` | Twin under ros2_control |
+| `test/test_sim.py` | Scene and environment tests (`pytest`) |
 
-## Software
+The bucket tasks belong to the butler project, but they stay here: their scenes include the base scene and meshes by
+relative path.
 
-Both machines run **ROS 2 Jazzy**, so packages and messages match everywhere.
-
-| Machine | OS | ROS 2 | How |
-| --- | --- | --- | --- |
-| Jetson AGX (robot) | JetPack 7.2 (Ubuntu 24.04) | Jazzy | Native apt packages |
-| Workstation (RTX 5090) | Ubuntu 26.04 | Jazzy | Docker dev container (`docker/`) |
-
-Jazzy is the version with ready-built packages for this project's stack (Nav2, slam_toolbox, robot_localization, ros2_control, foxglove_bridge) on the Jetson's Ubuntu 24.04. Training GR00T runs natively on the workstation and does not depend on ROS.
+Commands and details: [`xlerobot_sim/README.md`](xlerobot_sim/README.md).
 
 ## Build
 
-### Robot software (Jetson)
-
-Installed outside this repo (rosdep can't install these):
-
-| Piece | Version | Used for |
-| --- | --- | --- |
-| JetPack | 7.2.0 (L4T 39.2.0), apt-pinned: 7.2.x upgrades pull in a newer CUDA / TensorRT | OS, CUDA 13.2 |
-| PyTorch | 2.14.1 + torchvision 0.29.1, `cu132` wheel index | policies on the GPU |
-| LeRobot | 0.7.0 (`dataset,feetech,smolvla,deepdiff-dep` extras) in system Python, + XLeRobot plugins (fork branch `bimanual-fixes`, see `training/README.md`) installed editable (`pip install --user --break-system-packages -e`), so a `git pull` of fork takes effect. 2-wheel driver needs the fork's command hold (commit `cdbfcd4`) for `INFERENCE=remote` | arms, recording, policies |
-| ZED Link Duo driver | 1.5.0 for L4T 39.2.0 | GMSL2 capture card |
-| ZED SDK | 5.6.0 for L4T 39.2 (skip its Python packages: keeps numpy 2.2.6) | ZED X Mini cameras |
-| zed-ros2-wrapper | commit `37ec24d`, own workspace, Release build | ZED ROS 2 topics |
-| sllidar_ros2 | commit `3430009`, own workspace | RPLIDAR A2M12 |
-| foxglove-sdk | 0.25 (`pip`) | live view while recording (`record_real.sh --display_mode=foxglove`) |
-| eclipse-zenoh, msgpack | 1.10.2, 1.2.4 (`pip`; LeRobot's `remote` extra) | policies served from workstation GPU (`rollout_real.sh` with `INFERENCE=remote`) |
-
-Everything else (Nav2, docking, AprilTag, twist_mux, foxglove_bridge, ...) comes from the packages' `package.xml` through rosdep.
-Source order: `/opt/ros/jazzy`, the sllidar and ZED workspaces, then this repo.
+In a colcon workspace with xlerobot-ros2 (or xlerobot-butler's `butler.repos`, which brings both):
 
 ```bash
-source /opt/ros/jazzy/setup.bash
-cd xlerobot-bimanual
-rosdep install --from-paths src --ignore-src -y
-colcon build --symlink-install
-source install/setup.bash
+cd ~/xlerobot_ws/src
+git clone git@gitlab.com:vying/xlerobot-ros2.git
+git clone git@gitlab.com:vying/xlerobot-sim.git
+cd ~/xlerobot_ws && colcon build --symlink-install
 ```
 
-On the workstation (Jazzy in Docker). Inside the container, this repo folder appears as `/ws`. It is the same folder, not a copy: edits and build output show up on both sides.
-
-```bash
-cd xlerobot-bimanual
-xhost +local:docker                                   # once per login, for RViz
-docker compose -f docker/compose.yaml run --rm dev    # builds image on first run
-colcon build --symlink-install                        # inside container
-```
-
-## Hardware
-
-- XLeRobot with 2-wheel differential-drive base and two SO-101 follower arms
-- Cameras: RGB head camera and two RGB wrist cameras
-- Compute: Jetson AGX on the robot; RTX 5090 workstation for training
-
-Hardware notes: [`docs/hardware.md`](docs/hardware.md).
+Standalone scripts run in a Python environment with LeRobot 0.7 and MuJoCo, such as the `lerobot` conda env. They
+don't need ROS when the platform repo is checked out next to this one.

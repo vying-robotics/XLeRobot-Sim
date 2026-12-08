@@ -1,4 +1,4 @@
-# left_wrist: calibrated with tools/calibrate_camera.py, ChArUco 8x6, 28.75 mm squares,
+# left_wrist: calibrated with xlerobot-tools camera/calibrate_camera.py, ChArUco 8x6, 28.75 mm squares,
 # 30 views, RMS reprojection error 0.265 px; HFOV 84.0 deg, VFOV 68.1 deg at 640x480
 image_width: 640
 image_height: 480

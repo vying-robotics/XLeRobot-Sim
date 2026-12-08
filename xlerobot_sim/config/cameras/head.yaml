@@ -1,4 +1,4 @@
-# head: calibrated with tools/calibrate_camera.py, ChArUco 8x6, 28.75 mm squares,
+# head: calibrated with xlerobot-tools camera/calibrate_camera.py, ChArUco 8x6, 28.75 mm squares,
 # 30 views, RMS reprojection error 0.276 px; HFOV 85.4 deg, VFOV 69.5 deg at 640x480
 image_width: 640
 image_height: 480
