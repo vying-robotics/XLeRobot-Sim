@@ -4,7 +4,7 @@
     joint_commands (sensor_msgs/JointState; xlerobot_driver names and units) -> /arms_controller/commands
     cmd_vel (geometry_msgs/Twist, as the driver takes it)                     -> /diff_drive_controller/cmd_vel
 
-So the leader arms (leader_arms_publisher -> leader_follower), joy_teleop or a policy drive the twin unchanged.
+So leader arms (leader_arms_publisher -> leader_follower), Foxglove teleop, or a policy drive the twin unchanged.
 Per-joint signs and offsets map LeRobot's calibrated zero onto the URDF zero; set them from the real arms
 (config/twin_bridge.yaml).
 """

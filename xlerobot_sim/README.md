@@ -58,14 +58,11 @@ ros2 topic pub --once /arms_controller/commands std_msgs/msg/Float64MultiArray "
 
 ### Drive twin with the robot's topics
 
-`twin_bridge` (started by `sim.launch.py`; `bridge:=false` turns it off) feeds the twin the same topics as the real driver: `joint_commands` (`sensor_msgs/JointState`, LeRobot names `left_arm_shoulder_pan` …, radians, grippers 0–1) and `cmd_vel` (`geometry_msgs/Twist`). So the leader arms, `joy_teleop` or a policy drive the twin unchanged. In a second shell:
+`twin_bridge` (started by `sim.launch.py`; `bridge:=false` turns it off) feeds twin the same topics as the real driver: `joint_commands` (`sensor_msgs/JointState`, LeRobot names `left_arm_shoulder_pan` …, radians, grippers 0–1), and `cmd_vel` (`geometry_msgs/Twist`). So leader arms, Foxglove's Teleop panel, or a policy drive the twin unchanged. In a second shell:
 
 ```bash
 # Leader arms through usual relay, without the real driver (mock_hardware:=true for sine-wave mock leaders)
 ros2 launch xlerobot_bringup leader_follower.launch.py use_driver:=false
-
-# Gamepad
-ros2 launch xlerobot_bringup joy_teleop.launch.py use_driver:=false
 ```
 
 `config/twin_bridge.yaml` maps LeRobot's joints onto the twin: per joint, twin angle = sign × LeRobot angle + offset, and the gripper's 0–1 opening onto the jaw angle. The defaults (sign 1, offset 0) assume LeRobot's calibrated zero is the twin's zero pose (arms straight forward); measure the real offsets once the arms are calibrated. `swap_sides: true` if LeRobot's `left_arm` is the robot's right arm. The base stops 0.25 s after the last `cmd_vel`, like the driver.

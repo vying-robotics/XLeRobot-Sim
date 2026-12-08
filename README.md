@@ -9,12 +9,12 @@ This repository is also the colcon workspace. Packages live in `src/`.
 | Path | Contents |
 | --- | --- |
 | `src/xlerobot_description` | URDF/xacro with cameras; **ros2_control** |
-| `src/xlerobot_bringup` | Launch files and configs: `leader_follower.launch.py`, `joy_teleop.launch.py` (driver + teleop) |
+| `src/xlerobot_bringup` | Launch files and configs: `leader_follower.launch.py`; driver and twist_mux configs |
 | `src/xlerobot_driver` | ROS 2 driver owning both servo boards through LeRobot: `joint_states`, `joint_commands`, `joint_trajectory`, `cmd_vel` (adapted from [XLeRobot-ROS2](https://github.com/Raibek885/XLeRobot-ROS2)) |
 | `src/xlerobot_navigation` | Odometry, mapping, Nav2 configuration |
 | `src/xlerobot_ui` | Operator UI: Foxglove bridge launch + layout (map, cameras, teleop, skill buttons) |
 | `src/xlerobot_sim` | MuJoCo twin generated from the URDF: work table with a box, head and wrist cameras, scripted two-handed lift. Runs standalone in Python or under **ros2_control** (`mujoco_ros2_control`: `sim.launch.py`, arm and diff-drive controllers) |
-| `src/xlerobot_teleop` | `leader_arms_publisher` (SO-101 leaders → `leader/joint_states`), `leader_follower` relay, `joy_teleop` gamepad control, `trajectory_macro` |
+| `src/xlerobot_teleop` | `leader_arms_publisher` (SO-101 leaders → `leader/joint_states`), `leader_follower` relay |
 | `src/xlerobot_policy` | Policy node: runs trained models, sends joint commands |
 | `src/xlerobot_tasks` | Task sequencer: navigate, dock, hold and place |
 | `training/` | LeRobot training, twin evaluation, real-robot rollout, and policy serving scripts (not ROS package) |
