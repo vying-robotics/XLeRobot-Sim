@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate a trained LeRobot policy on a task (tasks/<name>.py) in MuJoCo twin
+r"""Evaluate a trained LeRobot policy on a task (tasks/<name>.py) in MuJoCo twin.
 
 Runs new random layouts (a different seed range from record_scripted.py),
     feeds policy the same observations a real recording has (twin.py),
@@ -13,24 +13,24 @@ The policy runs as LeRobot runs it on a real robot:
     python scripts/eval_policy.py --policy <...> --episodes 5 --video <folder>   # MP4 per episode
     python scripts/eval_policy.py --policy <...> --temporal-ensemble 0.01        # ACT: blend overlapping chunks
     python scripts/eval_policy.py --policy <...> --n-action-steps 10             # re-predict every 10 frames
-    python scripts/eval_policy.py --policy <...> --rename-map '{"observation.images.head": "observation.images.camera1", ...}'
+    python scripts/eval_policy.py --policy <...> \
+        --rename-map '{"observation.images.head": "observation.images.camera1", ...}'
 """
 
 import argparse
 import json
 import os
+from pathlib import Path
 import sys
 import time
-from pathlib import Path
 
 if "--view" not in sys.argv:
     os.environ.setdefault("MUJOCO_GL", "egl")
 
 import numpy as np
-import torch
-
-import twin
 import tasks
+import torch
+import twin
 from twin import FPS
 
 
@@ -56,7 +56,7 @@ def load_policy(path: str, device: str, temporal_ensemble: float | None = None, 
         if not 1 <= n_action_steps <= chunk:
             raise ValueError(f"n_action_steps must be between 1 and the chunk size ({chunk})")
         config.n_action_steps = n_action_steps
-        
+
     policy = get_policy_class(config.type).from_pretrained(path, config=config)
     policy.to(device).eval()
     overrides = {"device_processor": {"device": device}}
@@ -68,7 +68,7 @@ def load_policy(path: str, device: str, temporal_ensemble: float | None = None, 
 
 
 class EpisodeVideo:
-    """H.264 MP4 of what policy sees: head camera, with both wrist cameras stacked on the right"""
+    """H.264 MP4 of what policy sees: head camera, with both wrist cameras stacked on the right."""
 
     def __init__(self, path: Path):
         import av
@@ -99,7 +99,8 @@ def main() -> None:
     parser.add_argument("--seconds", type=float, default=16.0, help="episode length")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--view", action="store_true", help="watch in the MuJoCo viewer")
-    parser.add_argument("--task", default="bucket_tray", help=f"task ({', '.join(tasks.NAMES)}; 'bucket' = bucket_tray)")
+    parser.add_argument("--task", default="bucket_tray",
+                        help=f"task ({', '.join(tasks.NAMES)}; 'bucket' = bucket_tray)")
     parser.add_argument("--video", type=Path, default=None, help="folder for an MP4 per episode")
     parser.add_argument("--temporal-ensemble", type=float, default=None, metavar="COEFF",
                         help="ACT temporal ensembling coefficient (the ACT paper uses 0.01)")

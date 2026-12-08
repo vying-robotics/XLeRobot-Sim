@@ -1,4 +1,4 @@
-"""Inverse kinematics on twin's fixed fingertips, for scripted demonstrations"""
+"""Inverse kinematics on twin's fixed fingertips, for scripted demonstrations."""
 
 import mujoco
 import numpy as np
@@ -13,7 +13,7 @@ OPEN_DIR = np.array([1.0, 0.0, 0.0])          # IK default: moving finger opens 
 
 
 class TwinArms:
-    """Position servos for both arms plus a small damped least-squares IK on fixed fingertip"""
+    """Position servos for both arms plus a small damped least-squares IK on fixed fingertip."""
 
     def __init__(self, model: mujoco.MjModel):
         self.m = model
@@ -29,7 +29,7 @@ class TwinArms:
 
     def solve(self, chain: str, target: np.ndarray, q: np.ndarray, iters: int = 200,
               open_dir: np.ndarray = OPEN_DIR, finger_dir: np.ndarray = FINGER_DIR) -> tuple[np.ndarray, float]:
-        """Joint angles that put fixed fingertip at target, fingers along finger_dir, jaw opening toward open_dir"""
+        """Joint angles that put fixed fingertip at target, fingers along finger_dir, jaw opening toward open_dir."""
         lo, hi = self.m.jnt_range[self.joints[chain]].T
         b = self.bodies[chain]
 

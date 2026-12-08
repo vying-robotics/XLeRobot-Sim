@@ -4,11 +4,12 @@
     package_dir("xlerobot_hardware")      # config/twin_bridge.yaml (joint map)
 
 Order: <NAME>_DIR environment variable (e.g. XLEROBOT_DESCRIPTION_DIR), then the workspace around this package
-(siblings, then other repositories' folders next to this one: */<name>, */src/<name>), then the ament index (ROS sourced).
+(siblings, then other repositories' folders next to this one: */<name>, */src/<name>), then the ament index
+    (ROS sourced).
 ensure_meshes_link(): MJCF files load ../meshes; links this package's meshes/ to xlerobot_description's when missing.
 """
-import os
 from functools import cache
+import os
 from pathlib import Path
 
 PKG = Path(__file__).resolve().parents[1]
@@ -29,7 +30,8 @@ def package_dir(name: str) -> Path:
         return Path(get_package_share_directory(name))
     except (ImportError, LookupError):
         pass
-    raise FileNotFoundError(f"{name} not found: check it out in the same workspace, source ROS, or set {name.upper()}_DIR")
+    raise FileNotFoundError(f"{name} not found: check it out in the same workspace, source ROS, "
+                            f"or set {name.upper()}_DIR")
 
 
 def ensure_meshes_link() -> None:

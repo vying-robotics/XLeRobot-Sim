@@ -1,10 +1,10 @@
-"""Bucket into small tray, twin v9:
+"""Bucket into small tray, twin v9.
     v9 bucket (hinged wire handle, logos, 43 g) into small blue tray (24.4 x 18.2 x 2.4 cm outside),
     placed like large tray.
     Real demos: local/xlerobot_bucket_smalltray, same instruction as large tray
 """
-import twin
 from tasks import bucket_tray as v8
+import twin
 
 NAME = "bucket_smalltray"
 SCENE = twin.PKG / "mjcf" / f"scene_{NAME}.xml"

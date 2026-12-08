@@ -1,4 +1,4 @@
-"""MuJoCo twin of real robot in LeRobot's units: shared by task environments, record_scripted.py and eval_policy.py
+"""MuJoCo twin of real robot in LeRobot's units: shared by task environments, record_scripted.py and eval_policy.py.
 
 Features match real robot's LeRobot recording (xlerobot_2wheels, use_degrees=true, no head):
     - 12 arm joints in degrees (gripper 0-100) plus x.vel (m/s) / theta.vel (deg/s)
@@ -47,7 +47,7 @@ HEADLIGHT_DIFFUSE, HEADLIGHT_AMBIENT = (0.35, 0.8), (0.15, 0.45)
 
 
 def hw_features() -> tuple[dict, dict]:
-    """Feal robot's observation / action features (as XLerobot2Wheels reports them)"""
+    """Feal robot's observation / action features (as XLerobot2Wheels reports them)."""
     obs = {k: float for k in ARM_KEYS + BASE_KEYS} | {c: (HEIGHT, WIDTH, 3) for c in CAMERAS}
     act = {k: float for k in ARM_KEYS + BASE_KEYS}
     return obs, act
@@ -60,7 +60,7 @@ def dataset_features() -> dict:
 
 
 class LeRobotMapping:
-    """Twin joint radians <-> LeRobot units (degrees, gripper 0-100), from config/twin_bridge.yaml"""
+    """Twin joint radians <-> LeRobot units (degrees, gripper 0-100), from config/twin_bridge.yaml."""
 
     def __init__(self, path: Path = BRIDGE_CONFIG):
         p = yaml.safe_load(path.read_text())["twin_bridge"]["ros__parameters"]
@@ -73,7 +73,7 @@ class LeRobotMapping:
         self.is_jaw = np.array([j.startswith("Jaw") for j in TWIN_JOINTS])
 
     def to_lerobot(self, twin: np.ndarray) -> np.ndarray:
-        """12 twin joint values (TWIN_JOINTS order) -> 12 LeRobot values (ARM_KEYS order)"""
+        """12 twin joint values (TWIN_JOINTS order) -> 12 LeRobot values (ARM_KEYS order)."""
         twin = np.asarray(twin, dtype=float)[self.index]
         jaw = self.is_jaw[self.index]
         out = np.degrees((twin - self.offsets[self.index]) / self.signs[self.index])
@@ -81,7 +81,7 @@ class LeRobotMapping:
         return out
 
     def to_twin(self, lerobot: np.ndarray) -> np.ndarray:
-        """12 LeRobot values (ARM_KEYS order) -> 12 twin joint values (TWIN_JOINTS order)"""
+        """12 LeRobot values (ARM_KEYS order) -> 12 twin joint values (TWIN_JOINTS order)."""
         twin = np.zeros(12)
         for k, i in enumerate(self.index):
             v = float(lerobot[k])
@@ -91,7 +91,7 @@ class LeRobotMapping:
 
 
 class TwinEnv:
-    """Robot at the table in a task scene: physics stepping, LeRobot-unit I/O, cameras, appearance randomization
+    """Robot at the table in a task scene: physics stepping, LeRobot-unit I/O, cameras, appearance randomization.
     A task subclass adds reset(rng) -> layout dict, success() -> (ok, info) and its objects' appearance"""
 
     def __init__(self, scene: Path, render: bool = True):
@@ -118,7 +118,7 @@ class TwinEnv:
 
     # --- episode helpers --------------------------------------------------------------------------------------------
     def reset_robot(self) -> None:
-        """Fresh physics state witharms at the real rest pose"""
+        """Fresh physics state witharms at the real rest pose."""
         mujoco.mj_resetData(self.m, self.d)
         self.d.qpos[self.qadr] = self.rest
         self.d.ctrl[self.act] = self.rest
@@ -130,7 +130,7 @@ class TwinEnv:
 
     @staticmethod
     def vary(rgba: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-        """A color with randomized brightness and slight tint"""
+        """Return a color with randomized brightness and slight tint."""
         rgb = rgba[:3] * rng.uniform(*COLOR_GAIN) * (1.0 + rng.normal(0.0, COLOR_TINT, 3))
         return np.r_[np.clip(rgb, 0.0, 1.0), rgba[3]]
 
@@ -145,7 +145,7 @@ class TwinEnv:
         self.m.vis.headlight.ambient[:] = rng.uniform(*HEADLIGHT_AMBIENT)
 
     def step_frame(self) -> None:
-        """Advance physics by one frame (1/FPS s)"""
+        """Advance physics by one frame (1/FPS s)."""
         end = self.d.time + 1.0 / FPS
         while self.d.time < end - 1e-9:
             mujoco.mj_step(self.m, self.d)
@@ -158,15 +158,15 @@ class TwinEnv:
         return self.d.ctrl[self.act].copy()
 
     def set_action(self, action: np.ndarray) -> None:
-        """LeRobot action vector (ARM_KEYS + BASE_KEYS order), base part is ignored (robot is docked)"""
+        """Set arm targets from a LeRobot action vector (ARM_KEYS + BASE_KEYS order); base part is ignored (docked)."""
         self.set_twin_targets(self.map.to_twin(np.asarray(action)[:12]))
 
     def action(self) -> np.ndarray:
-        """Current arm targets as a LeRobot action vector (base velocities 0)"""
+        """Return current arm targets as a LeRobot action vector (base velocities 0)."""
         return np.concatenate([self.map.to_lerobot(self.twin_targets()), [0.0, 0.0]])
 
     def state(self) -> np.ndarray:
-        """Measured joints and base velocity as a LeRobot state vector (ARM_KEYS + BASE_KEYS order)"""
+        """Measured joints and base velocity as a LeRobot state vector (ARM_KEYS + BASE_KEYS order)."""
         rot = self.d.xmat[self.m.body("base_footprint").id].reshape(3, 3)
         x_vel = float((rot.T @ self.d.qvel[:3])[0])
         theta_vel = math.degrees(float(self.d.qvel[5]))
@@ -180,5 +180,5 @@ class TwinEnv:
         return out
 
     def observation(self) -> dict:
-        """Raw observation keyed like real robot's get_observation()"""
+        """Return raw observation keyed like real robot's get_observation output."""
         return dict(zip(ARM_KEYS + BASE_KEYS, self.state().tolist())) | self.images()

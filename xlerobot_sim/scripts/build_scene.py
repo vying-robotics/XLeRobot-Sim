@@ -1,12 +1,12 @@
-"""Build a task's scene: mjcf/scene_<task>.xml = mjcf/scene_base.xml (floor, table, lights, robot)
+"""Build a task's scene: mjcf/scene_<task>.xml = mjcf/scene_base.xml (floor, table, lights, robot).
     + the task's objects (tasks/<task>.py objects_xml()) + a `rest` keyframe
 
     python scripts/build_scene.py                     # every task
     python scripts/build_scene.py --task bucket_tray
 """
 import argparse
-import sys
 from pathlib import Path
+import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # twin.py, tasks/
 import tasks  # noqa: E402
@@ -15,7 +15,7 @@ MJCF = Path(__file__).resolve().parents[1] / "mjcf"
 
 
 def build(name: str) -> str:
-    """Scene file text for a task"""
+    """Scene file text for a task."""
     task = tasks.load(name)
     base = (MJCF / "scene_base.xml").read_text()
     head = base[: base.index("  </worldbody>")]
@@ -26,12 +26,12 @@ def build(name: str) -> str:
 
 
 def add_rest_keyframe(xml: str) -> str:
-    """Append a `rest` keyframe: arms at real rest pose (twin.REST_POSE), task objects where scene puts them, wheels still.
+    """Append `rest` keyframe: arms at rest pose (twin.REST_POSE), task objects where scene puts them, wheels still.
     ROS 2 sim (mujoco_ros2_control, urdf/xlerobot_mujoco.urdf.xacro) starts from it"""
     import mujoco
     import numpy as np
     import paths
-    from twin import TWIN_JOINTS, LeRobotMapping, REST_POSE
+    from twin import LeRobotMapping, REST_POSE, TWIN_JOINTS
     paths.ensure_meshes_link()
     tmp = MJCF / ".build_scene.xml"   # compiled next to xlerobot.xml so include resolves
     tmp.write_text(xml)
@@ -47,7 +47,8 @@ def add_rest_keyframe(xml: str) -> str:
     for name, v in zip(TWIN_JOINTS, np.clip(LeRobotMapping().to_twin(np.array(REST_POSE)), lo, hi)):
         d.qpos[m.jnt_qposadr[m.joint(name).id]] = v
 
-    ctrl = [0.0 if "wheel" in m.actuator(i).name else float(d.qpos[m.jnt_qposadr[m.actuator(i).trnid[0]]]) for i in range(m.nu)]
+    ctrl = [0.0 if "wheel" in m.actuator(i).name else float(d.qpos[m.jnt_qposadr[m.actuator(i).trnid[0]]])
+            for i in range(m.nu)]
     key = (f'  <keyframe>\n    <key name="rest" qpos="{" ".join(f"{v:.6g}" for v in d.qpos)}"\n'
            f'         ctrl="{" ".join(f"{v:.6g}" for v in ctrl)}"/>\n  </keyframe>\n')
     return xml.replace("</mujoco>\n", key + "</mujoco>\n")

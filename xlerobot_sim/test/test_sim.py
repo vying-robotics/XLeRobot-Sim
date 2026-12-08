@@ -1,12 +1,12 @@
-"""Checks for MuJoCo twin. Needs mujoco + xacro (pip), not ROS:
+"""Checks for MuJoCo twin. Needs mujoco + xacro (pip), not ROS:.
 
     MUJOCO_GL=egl python -m pytest -q test/
 """
 
 import importlib.util
 import os
-import sys
 from pathlib import Path
+import sys
 
 import mujoco
 import numpy as np
@@ -15,9 +15,6 @@ import pytest
 PKG = Path(__file__).resolve().parents[1]
 MJCF = PKG / "mjcf"
 sys.path.insert(0, str(PKG / "scripts"))   # scripts import each other by name
-import paths
-
-paths.ensure_meshes_link()   # MJCF loads ../meshes (link to xlerobot_description's)
 ARM_JOINTS = [f"{j}_{s}" for s in "LR" for j in ("Rotation", "Pitch", "Elbow", "Wrist_Pitch", "Wrist_Roll", "Jaw")]
 
 import tasks  # noqa: E402  (scripts/tasks)
@@ -34,8 +31,11 @@ def load_script(name):
     return module
 
 
+load_script("paths").ensure_meshes_link()   # MJCF loads ../meshes (link to xlerobot_description's)
+
+
 def floor_model() -> mujoco.MjModel:
-    """The robot alone on a floor (no table), for driving."""
+    """Build robot alone on a floor (no table), for driving."""
     path = MJCF / ".test_floor.xml"
     path.write_text('<mujoco><include file="xlerobot.xml"/><option timestep="0.002" integrator="implicitfast"/>'
                     '<worldbody><geom name="floor" type="plane" size="0 0 0.05"/></worldbody></mujoco>')
@@ -52,7 +52,8 @@ def test_generated_model_matches_urdf():
 
 @pytest.mark.parametrize("name", TASKS)
 def test_scene_matches_builder(name):
-    assert tasks.load(name).SCENE.read_text() == load_script("build_scene").build(name), f"run scripts/build_scene.py --task {name}"
+    built = load_script("build_scene").build(name)
+    assert tasks.load(name).SCENE.read_text() == built, f"run scripts/build_scene.py --task {name}"
 
 
 @pytest.mark.parametrize("name", TASKS)
@@ -122,7 +123,7 @@ def test_cameras_render(name):
 
 @pytest.mark.parametrize("name", SCRIPTED)
 def test_scripted_demos(name):
-    """A task's scripted demo succeeds (bucket_tray ~90 % overall; this seed's 4 episodes all do)"""
+    """A task's scripted demo succeeds (bucket_tray ~90 % overall; this seed's 4 episodes all do)."""
     task, rec = tasks.load(name), load_script("record_scripted")
     env = task.Env(render=False)
     script, rng = task.Script(env), np.random.default_rng(11)

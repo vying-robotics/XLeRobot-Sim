@@ -1,0 +1,13 @@
+# ruff check only, never ruff format (it reflows the docstrings' 4-space continuation lines).
+# Agrees with ament_flake8.ini (colcon test): 120 columns, imports sorted Google style (by module, import and from together,
+# names case-insensitive, one group for all non-standard-library modules)
+line-length = 120
+# No first-party detection: every non-standard-library module is one group, as flake8-import-order sees them
+src = []
+# Bundled upstream XLeRobot robot classes (xlerobot_driver NOTICE): kept as upstream wrote them
+extend-exclude = ["**/xlerobot_driver/hardware"]
+
+[lint.isort]
+force-sort-within-sections = true
+order-by-type = false
+detect-same-package = false

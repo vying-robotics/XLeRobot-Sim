@@ -15,9 +15,9 @@ gripper's Fin Ray compliance (the URDF's rigid moving finger becomes a sprung, c
 import argparse
 import math
 import os
+from pathlib import Path
 import re
 import sys
-from pathlib import Path
 
 import mujoco
 import numpy as np
@@ -51,8 +51,9 @@ MAX_LINEAR = 0.30   # m/s
 WHEEL_KV = 3.0
 
 # Cameras, named by role to match LeRobot's camera keys (head, left_wrist, right_wrist). RGB_FOVY is the measured
-# vertical field of view at 640x480 (focal length ~349 px; no visible distortion over the central image). The head camera is fixed (head servos disconnected) at HEAD_TILT
-# degrees down in the URDF's head_camera_link, which faces forward; 55 deg centers the grippers at the table.
+# vertical field of view at 640x480 (focal length ~349 px; no visible distortion over the central image).
+# The head camera is fixed (head servos disconnected) at HEAD_TILT degrees down in the URDF's head_camera_link,
+# which faces forward; 55 deg centers the grippers at the table.
 RGB_FOVY = 69.0
 HEAD_TILT = 57.5  # set_head.py --tilt 55 lands ~2.5 deg further down than nominal: fitted to real head camera
                   #   (median of 28 bucket-demo first frames; 55 until tag sim-v7-tray)
@@ -206,7 +207,8 @@ def _build() -> tuple[str, str]:
                                                     fovy=RGB_FOVY)
     camera_intrinsics(head, "head")
     for body, cam in (("Left_Arm_Camera", "left_wrist"), ("Right_Arm_Camera", "right_wrist")):
-        camera_intrinsics(spec.body(body).add_camera(name=cam, pos=WRIST_CAMERA_POS, quat=WRIST_CAMERA_QUAT, fovy=RGB_FOVY), cam)
+        camera = spec.body(body).add_camera(name=cam, pos=WRIST_CAMERA_POS, quat=WRIST_CAMERA_QUAT, fovy=RGB_FOVY)
+        camera_intrinsics(camera, cam)
 
     # Grasp point between the fingertips (2 cm back from the tips), named after the URDF chain
     for body, site in (("Fixed_Jaw", "gripper_L"), ("Fixed_Jaw_2", "gripper_R")):
@@ -240,7 +242,7 @@ def main() -> None:
     print(f"wrote {rel}: {summary}")
 
 
-# Fin Ray moving finger (XLeRobot soft gripper). 
+# Fin Ray moving finger (XLeRobot soft gripper).
 #   A rigid finger only touches a box's top edge and wedges it down,
 #   real TPU finger curls around the box
 # Twin: moving finger (soft_fin_finger.stl as the URDF places it on the moving jaw)
@@ -265,7 +267,8 @@ def load_stl(path: Path) -> np.ndarray:
     """Triangles (n, 3, 3) of a binary or ASCII STL."""
     data = path.read_bytes()
     if data[:5] == b"solid" and b"facet" in data[:400]:
-        v = [list(map(float, l.split()[1:4])) for l in data.decode(errors="ignore").splitlines() if l.strip().startswith("vertex")]
+        v = [list(map(float, line.split()[1:4])) for line in data.decode(errors="ignore").splitlines()
+             if line.strip().startswith("vertex")]
         return np.array(v).reshape(-1, 3, 3)
     n = int.from_bytes(data[80:84], "little")
     rec = np.dtype([("n", "<3f4"), ("v", "<9f4"), ("a", "<u2")])
@@ -273,7 +276,7 @@ def load_stl(path: Path) -> np.ndarray:
 
 
 def moving_fin_chain(tri: np.ndarray, n: int = FIN_SEGMENTS) -> tuple[list[tuple[np.ndarray, np.ndarray]], float]:
-    """Cut moving finger (Moving_Jaw frame) into n pieces along its length
+    """Cut moving finger (Moving_Jaw frame) into n pieces along its length.
 
     Returns [(triangles, pivot)] from base to tip,
         where pivot is the piece's base end on the flat contact face (z = 0),
@@ -311,7 +314,8 @@ def add_fin_ray_chain(spec: mujoco.MjSpec) -> None:
         if len(rigid) != 2:
             raise RuntimeError(f"{jaw}: expected the {FINGER_MESH} visual + collision geoms, found {len(rigid)}")
         if pieces is None:  # finger in the jaw frame, as the URDF origin places it (same on both arms)
-            rot = np.zeros(9); mujoco.mju_quat2Mat(rot, np.asarray(rigid[0].quat, dtype=float))
+            rot = np.zeros(9)
+            mujoco.mju_quat2Mat(rot, np.asarray(rigid[0].quat, dtype=float))
             placed = finger @ rot.reshape(3, 3).T + np.asarray(rigid[0].pos, dtype=float)
             pieces, axis_sign = moving_fin_chain(placed)
             for k, (t, _) in enumerate(pieces):
@@ -349,7 +353,7 @@ WRIST_CAMERA_QUAT = [0.629597, -0.215208, -0.736814, -0.119997]
 
 
 def camera_intrinsics(cam, name: str) -> None:
-    """Calibrated pinhole intrinsics (config/cameras/<name>.yaml, ChArUco, 640x480) on a MuJoCo camera
+    """Calibrated pinhole intrinsics (config/cameras/<name>.yaml, ChArUco, 640x480) on a MuJoCo camera.
     MuJoCo renders optical axis at the image centre minus principal, so principal = centre - (cx, cy) (OpenCV)"""
     import yaml
     calib = yaml.safe_load((CALIBRATION / f"{name}.yaml").read_text())
@@ -359,6 +363,8 @@ def camera_intrinsics(cam, name: str) -> None:
     cam.sensor_size = [w * 6e-6, h * 6e-6]  # nominal pixel pitch: only ratios matter for rendering
     cam.focal_pixel = [k[0], k[4]]
     cam.principal_pixel = [w / 2 - k[2], h / 2 - k[5]]
+
+
 # Between fingertips in the Fixed_Jaw frames (from jaw meshes at zero pose)
 GRIPPER_SITE_POS = [-0.007, -0.087, 0.0]
 

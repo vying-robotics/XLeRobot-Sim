@@ -1,4 +1,4 @@
-"""Tasks for twin: one module per task, picked by name
+"""Tasks for twin: one module per task, picked by name.
     (--task <name> in build_scene.py, record_scripted.py, eval_policy.py;
     TASK_NAME=<name> for training/record_real.sh)
 
@@ -19,7 +19,7 @@ ALIASES = {"bucket": "bucket_tray"}   # earlier name, still used by older run sc
 
 
 def load(name: str):
-    """Task module by name"""
+    """Task module by name."""
     name = ALIASES.get(name, name)
     if name not in NAMES:
         raise SystemExit(f"unknown task '{name}' (tasks: {', '.join(NAMES)})")
