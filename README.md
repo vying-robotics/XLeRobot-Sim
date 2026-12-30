@@ -1,6 +1,6 @@
 # xlerobot-sim
 
-MuJoCo twin of the 2-wheel XLeRobot, generated from [xlerobot-ros2](https://gitlab.com/vying/xlerobot-ros2)'s URDF.
+MuJoCo twin of the 2-wheel XLeRobot, generated from [xlerobot-ros2](https://github.com/vying-robotics/xlerobot-ros2)'s URDF.
 It has table scenes per task, with head and wrist cameras matched to the real ones (`config/cameras/`). It records
 scripted two-handed demos as LeRobot datasets and evaluates trained policies. It runs standalone in Python, or under
 ros2_control (`mujoco_ros2_control`) with the same controllers as the real robot.
@@ -35,8 +35,8 @@ In a colcon workspace with xlerobot-ros2 (or xlerobot-butler's `butler.repos`, w
 
 ```bash
 cd ~/xlerobot_ws/src
-git clone git@gitlab.com:vying/xlerobot-ros2.git
-git clone git@gitlab.com:vying/xlerobot-sim.git
+git clone https://github.com/vying-robotics/xlerobot-ros2.git
+git clone https://github.com/vying-robotics/xlerobot-sim.git
 cd ~/xlerobot_ws && colcon build --symlink-install
 ```
 
